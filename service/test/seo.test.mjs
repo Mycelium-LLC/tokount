@@ -36,6 +36,9 @@ test('landing: readable HTML, metadata, canonical redirect, markdown alternate a
   const withoutSlash = await fetch(`${base}/tokount`, { redirect: 'manual' });
   assert.equal(withoutSlash.status, 301);
   assert.equal(withoutSlash.headers.get('location'), '/tokount/');
+  const withQuery = await fetch(`${base}/tokount?utm=x`, { redirect: 'manual' });
+  assert.equal(withQuery.status, 301);
+  assert.equal(withQuery.headers.get('location'), '/tokount/?utm=x');
   const image = await fetch(`${base}/tokount/og.png`);
   assert.equal(image.headers.get('content-type'), 'image/png');
   const bytes = Buffer.from(await image.arrayBuffer());
@@ -76,7 +79,7 @@ test('machine-readable landing routes share the landing content and correct craw
 
 test('unknown tokount paths return a useful noindex 404 page', async t => {
   const { base } = await serve(t);
-  for (const path of ['/tokount/not/a/route', '/tokount/a/b/c']) {
+  for (const path of ['/tokount/not/a/route', '/tokount/a/b/c', '/tokount/x@y', '/tokount/-bad', '/tokount/Bad%20Name']) {
     const response = await fetch(base + path);
     assert.equal(response.status, 404, path);
     assert.match(response.headers.get('content-type'), /^text\/html/, path);
@@ -84,6 +87,7 @@ test('unknown tokount paths return a useful noindex 404 page', async t => {
     assert.match(html, /<meta name="robots" content="noindex">/, path);
     assert.match(html, /href="\/tokount\/"/, path);
     assert.match(html, /This tokount page does not exist\./, path);
+    assert.match(html, /<link rel="icon" href="\/tokount\/favicon\.svg" type="image\/svg\+xml">/, path);
   }
 });
 
@@ -104,7 +108,8 @@ test('a story page is noindex with its own share image; a missing one is noindex
   assert.equal(missing.status, 404);
   const missingHtml = await missing.text();
   assert.match(missingHtml, /content="noindex"/);
-  assert.match(missingHtml, /dataset\.missing="nobody"/, 'a missing handle keeps the landing with its "make it yours" note');
+  assert.match(missingHtml, /<p class="missing" id="missing">@nobody has no tokount yet\. Make it yours below\.<\/p>/, 'the server renders the missing-handle note without JavaScript');
+  assert.doesNotMatch(missingHtml, /dataset\.missing/, 'the missing-handle state does not depend on JavaScript');
   const unknown = await fetch(`${base}/tokount/no/such/page`);
   assert.equal(unknown.status, 404);
   assert.match(await unknown.text(), /This tokount page does not exist/);

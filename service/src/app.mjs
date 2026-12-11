@@ -91,8 +91,8 @@ export async function createApp({ store, now = () => Date.now() }) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', true);
-  app.use(express.json({ limit: '128kb' }));
   app.use((req, res, next) => { req.eventId = crypto.randomUUID(); res.set('x-request-id', req.eventId); next(); });
+  app.use(express.json({ limit: '128kb' }));
 
   const health = (_req, res) => res.json({ ok: true, app: 'tokount', version: VERSION, commit: COMMIT });
   app.get(['/api/health', '/api/tokount/health'], health);
@@ -101,7 +101,11 @@ export async function createApp({ store, now = () => Date.now() }) {
   for (const [name, type] of Object.entries(ICONS)) {
     app.get(`/tokount/${name}`, (_req, res) => res.type(type).set('cache-control', 'public, max-age=86400').send(icons.get(name)));
   }
-  app.get('/tokount', (req, res, next) => req.path === '/tokount' ? res.redirect(301, '/tokount/') : next());
+  app.get('/tokount', (req, res, next) => {
+    if (req.path !== '/tokount') return next();
+    const queryAt = req.originalUrl.indexOf('?');
+    res.redirect(301, `/tokount/${queryAt === -1 ? '' : req.originalUrl.slice(queryAt)}`);
+  });
   app.get('/tokount/', (req, res) => { logEvent('landing.view', { eventId: req.eventId }); res.type('html').set('cache-control', 'public, max-age=300').send(landing); });
   app.get('/tokount/index.md', (_req, res) => res.type('text/markdown').set({ 'x-robots-tag': 'noindex', 'cache-control': 'public, max-age=300' }).send(landingMarkdown()));
   app.get('/tokount/llms.txt', (_req, res) => res.type('text/plain').set('cache-control', 'public, max-age=300').send(llmsText()));
@@ -150,12 +154,13 @@ export async function createApp({ store, now = () => Date.now() }) {
   /** A live story, or null after sending the 404/410 page. */
   async function liveStory(req, res) {
     const handle = String(req.params.handle || '').toLowerCase();
-    if (!HANDLE.test(handle)) { res.status(404).type('html').send('Not found'); return null; }
+    if (!HANDLE.test(handle)) { res.status(404).type('html').send(notFoundHtml()); return null; }
     const doc = await store.get(handle);
     if (!doc) {
       logEvent('story.missing', { eventId: req.eventId, handleKey: handleKey(handle) });
       // A handle nobody has published yet: still a 404 (noindex), but the landing with "@handle has no tokount yet. Make it yours below.", as in 0.1.1.
-      res.status(404).type('html').send(landing.replace('<meta name="robots" content="index, follow">', '<meta name="robots" content="noindex">').replace('</body>', `<script>document.body.dataset.missing=${safeJson(handle)}</script></body>`));
+      const missing = `<p class="missing" id="missing">@${attr(handle)} has no tokount yet. Make it yours below.</p>`;
+      res.status(404).type('html').send(landing.replace('<meta name="robots" content="index, follow">', '<meta name="robots" content="noindex">').replace('<p class="missing" id="missing" hidden></p>', missing));
       return null;
     }
     if (Date.parse(doc.expiresAt) <= now()) {
@@ -194,6 +199,9 @@ export async function createApp({ store, now = () => Date.now() }) {
   app.use('/tokount', (_req, res) => res.status(404).type('html').send(notFoundHtml()));
 
   app.use((error, req, res, _next) => {
+    if (error?.type === 'entity.parse.failed') {
+      return res.status(400).json({ error: 'Malformed JSON.', requestId: req.eventId });
+    }
     logEvent('service.error', { eventId: req.eventId, error: error?.name || 'Error', route: req.route?.path || null }, 'ERROR');
     emitOps({ type: 'tokount.request_failed', severity: 'error', eventId: req.eventId, correlationId: req.eventId, payload: { error: error?.name || 'Error', message: String(error?.message || '').slice(0, 300), route: req.route?.path || null } });
     res.status(500).json({ error: 'tokount could not complete this request.', requestId: req.eventId });

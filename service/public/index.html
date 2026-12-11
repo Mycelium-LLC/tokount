@@ -84,7 +84,6 @@
 const command=document.querySelector('#start code').textContent;
 document.querySelectorAll('[data-copy]').forEach(button=>button.addEventListener('click',async()=>{await navigator.clipboard.writeText(command);button.textContent={{COPIED_LABEL_JSON}};setTimeout(()=>button.textContent={{COPY_LABEL_JSON}},1800)}));
 document.getElementById('play').addEventListener('click',()=>{const frame=document.createElement('iframe');frame.src='/tokount/nikotsy';frame.title='Niko’s tokount demo';document.getElementById('phone').replaceChildren(frame);frame.focus()});
-addEventListener('DOMContentLoaded',()=>{const handle=document.body.dataset.missing;if(!handle)return;const note=document.getElementById('missing');note.textContent=`@${handle} has no tokount yet. Make it yours below.`;note.hidden=false});
 </script>
 </body>
 </html>

@@ -26,3 +26,21 @@ test('claim, protect, update and expire a handle', async t => {
   const reclaim = await fetch(`${base}/api/tokount`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ handle: 'niko', summary: summary('niko') }) });
   assert.equal(reclaim.status, 409);
 });
+
+test('malformed publish JSON is a client error, not an Ops error', async t => {
+  const app = await createApp({ store: memoryStore() });
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve, reject) => { server.once('listening', resolve); server.once('error', reject); });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const events = [];
+  const originalLog = console.log;
+  console.log = value => events.push(value);
+  t.after(() => { console.log = originalLog; });
+
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/tokount`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: '{'
+  });
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, 'Malformed JSON.');
+  assert.equal(events.some(line => String(line).includes('service.error')), false);
+});
