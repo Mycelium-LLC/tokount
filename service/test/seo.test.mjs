@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.mjs';
+import { landingContent } from '../src/public-content.mjs';
 
 const memory = () => { const values = new Map(); return { async get(k) { return values.get(k) || null; }, async set(k, v) { values.set(k, v); } }; };
 const summary = handle => ({ schemaVersion: 1, handle, generated: '2026-11-26T10:00:00.000Z', first: '2026-01-01', last: '2026-11-26', activeDays: 40, totals: { totalTokens: 1.5e9, totalCost: 812 }, models: [{ name: 'Opus 4.5' }], streak: { days: 9 } });
@@ -56,7 +57,9 @@ test('machine-readable landing routes share the landing content and correct craw
   assert.match(markdownBody, /^---\ntitle:/);
   assert.match(markdownBody, /# Meet tokount\./);
   assert.match(markdownBody, /The privacy promise\./);
-  assert.match(markdownBody, /© 2026 Mycelium/);
+  assert.match(markdownBody, /publisher: Mycelium LLC/);
+  assert.match(markdownBody, /© 2026 Mycelium LLC/);
+  assert.match(markdownBody, /\[Open source on GitHub\]\(https:\/\/github\.com\/Mycelium-LLC\/tokount\)/);
 
   const llms = await fetch(`${base}/tokount/llms.txt`);
   assert.equal(llms.status, 200);
@@ -66,7 +69,9 @@ test('machine-readable landing routes share the landing content and correct craw
   assert.match(llmsBody, /npx tokount --handle yourname/);
   assert.match(llmsBody, /https:\/\/mycx\.dev\/tokount\/index\.md/);
   assert.match(llmsBody, /https:\/\/www\.npmjs\.com\/package\/tokount/);
-  assert.match(llmsBody, /Prompts, responses, code, transcripts, file paths and project names never leave/);
+  assert.match(llmsBody, /Your prompts, responses, code, transcripts, file paths and project names never leave/);
+  assert.ok(llmsBody.includes(landingContent.privacy.rows[0].body), 'llms.txt carries the shared telemetry wording verbatim');
+  assert.match(llmsBody, /© 2026 Mycelium LLC/);
 
   const full = await fetch(`${base}/tokount/llms-full.txt`);
   assert.equal(full.status, 200);
@@ -75,6 +80,8 @@ test('machine-readable landing routes share the landing content and correct craw
   assert.match(fullBody, /# Meet tokount\./);
   assert.match(fullBody, /The privacy promise\./);
   assert.match(fullBody, /Button states: Copy Command; Command Copied\./);
+  assert.doesNotMatch(fullBody, /\n---\ntitle:/, 'llms-full.txt has no mid-file YAML front matter');
+  assert.match(fullBody, /© 2026 Mycelium LLC/);
 });
 
 test('unknown tokount paths return a useful noindex 404 page', async t => {

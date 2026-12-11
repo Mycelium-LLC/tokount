@@ -32,7 +32,7 @@ function validateSummary(summary, handle) {
   return null;
 }
 
-/** CLI run telemetry: counts only. Anything else in the body is dropped, never logged. */
+/** CLI run telemetry: approved runtime metadata and reader counts. Anything else in the body is dropped, never logged. */
 const TELEMETRY_COMMANDS = new Set(['publish', 'dry-run', 'doctor', 'help', 'version']);
 const ADAPTER_COUNTS = ['files', 'records', 'accepted', 'skipped', 'duplicates', 'invalidJson', 'unreadable', 'ms'];
 function cleanTelemetry(body) {

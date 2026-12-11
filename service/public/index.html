@@ -79,7 +79,7 @@
   </section>
   <section class="final shell"><h2>{{FINAL_TITLE}}</h2><div class="command"><span class="prompt" aria-hidden="true">$</span><pre><code>{{COMMAND}}</code></pre><button class="copy" type="button" data-copy>{{COPY_LABEL}}</button></div></section>
 </main>
-<footer class="footer shell"><span>{{COPYRIGHT}} · <a rel="license" href="https://github.com/Mycelium-LLC/tokount/blob/main/LICENSE">{{LICENCE_LABEL}}</a></span><span>{{TRADEMARK}} {{AFFILIATION}} Open source on <a href="https://github.com/Mycelium-LLC/tokount">GitHub</a>.</span></footer>
+<footer class="footer shell"><span>{{COPYRIGHT}} · <a rel="license" href="https://github.com/Mycelium-LLC/tokount/blob/main/LICENSE">{{LICENCE_LABEL}}</a></span><span>{{TRADEMARK}} {{AFFILIATION}} <a href="{{REPOSITORY_URL}}">{{REPOSITORY_LABEL}}</a>.</span></footer>
 <script>
 const command=document.querySelector('#start code').textContent;
 document.querySelectorAll('[data-copy]').forEach(button=>button.addEventListener('click',async()=>{await navigator.clipboard.writeText(command);button.textContent={{COPIED_LABEL_JSON}};setTimeout(()=>button.textContent={{COPY_LABEL_JSON}},1800)}));
