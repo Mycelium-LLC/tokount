@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { emitOps } from './ops.mjs';
 import { landingSvg, png, short, storySvg } from './og.mjs';
+import { landingMarkdown, llmsFullText, llmsText, notFoundHtml, renderLanding } from './public-content.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
@@ -13,7 +14,7 @@ const SITE = 'https://mycx.dev/tokount';
 const HANDLE = /^[a-z0-9](?:[a-z0-9._-]{0,37}[a-z0-9])?$/;
 /** The tab and home-screen icons, served at /tokount/<name>. These names (and the other files under /tokount/) can never be a handle. */
 const ICONS = { 'favicon.svg': 'image/svg+xml', 'favicon.ico': 'image/x-icon', 'favicon-32.png': 'image/png', 'apple-touch-icon.png': 'image/png', 'icon-192.png': 'image/png', 'icon-512.png': 'image/png', 'manifest.webmanifest': 'application/manifest+json' };
-const RESERVED = new Set([...Object.keys(ICONS), 'brand.svg', 'og.png', 'version.json']);
+const RESERVED = new Set([...Object.keys(ICONS), 'brand.svg', 'og.png', 'version.json', 'index.md', 'llms.txt', 'llms-full.txt']);
 const hash = token => crypto.createHash('sha256').update(token).digest('hex');
 const safeJson = value => JSON.stringify(value).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e');
 const attr = value => String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
@@ -76,7 +77,7 @@ function storyHead(handle, summary) {
 export async function createApp({ store, now = () => Date.now() }) {
   const icons = new Map(await Promise.all(Object.keys(ICONS).map(async name => [name, await readFile(join(root, 'brand', 'icon', name))])));
   const [landing, template, white, black] = await Promise.all([
-    readFile(join(root, 'public', 'index.html'), 'utf8'),
+    readFile(join(root, 'public', 'index.html'), 'utf8').then(template => renderLanding(template, VERSION)),
     readFile(join(root, 'views', 'story.html'), 'utf8'),
     readFile(join(root, 'brand', 'mycelium-lockup-white.svg')),
     readFile(join(root, 'brand', 'mycelium-lockup-black.svg'))
@@ -100,7 +101,11 @@ export async function createApp({ store, now = () => Date.now() }) {
   for (const [name, type] of Object.entries(ICONS)) {
     app.get(`/tokount/${name}`, (_req, res) => res.type(type).set('cache-control', 'public, max-age=86400').send(icons.get(name)));
   }
-  app.get(['/tokount', '/tokount/'], (req, res) => { logEvent('landing.view', { eventId: req.eventId }); res.type('html').set('cache-control', 'public, max-age=300').send(landing); });
+  app.get('/tokount', (req, res, next) => req.path === '/tokount' ? res.redirect(301, '/tokount/') : next());
+  app.get('/tokount/', (req, res) => { logEvent('landing.view', { eventId: req.eventId }); res.type('html').set('cache-control', 'public, max-age=300').send(landing); });
+  app.get('/tokount/index.md', (_req, res) => res.type('text/markdown').set({ 'x-robots-tag': 'noindex', 'cache-control': 'public, max-age=300' }).send(landingMarkdown()));
+  app.get('/tokount/llms.txt', (_req, res) => res.type('text/plain').set('cache-control', 'public, max-age=300').send(llmsText()));
+  app.get('/tokount/llms-full.txt', (_req, res) => res.type('text/plain').set('cache-control', 'public, max-age=300').send(llmsFullText()));
   app.get('/tokount/og.png', (_req, res) => {
     landingImage ||= png(landingSvg());
     res.type('png').set('cache-control', 'public, max-age=86400').send(landingImage);
@@ -149,7 +154,7 @@ export async function createApp({ store, now = () => Date.now() }) {
     const doc = await store.get(handle);
     if (!doc) {
       logEvent('story.missing', { eventId: req.eventId, handleKey: handleKey(handle) });
-      res.status(404).type('html').send(landing.replace('<meta name="robots" content="index, follow">', '<meta name="robots" content="noindex">').replace('</body>', `<script>document.body.dataset.missing=${safeJson(handle)}</script></body>`));
+      res.status(404).type('html').send(notFoundHtml());
       return null;
     }
     if (Date.parse(doc.expiresAt) <= now()) {
@@ -184,6 +189,8 @@ export async function createApp({ store, now = () => Date.now() }) {
     logEvent('story.view', { eventId: req.eventId, handleKey: handleKey(story.handle) });
     res.type('html').set('cache-control', 'public, max-age=300').send(html);
   });
+
+  app.use('/tokount', (_req, res) => res.status(404).type('html').send(notFoundHtml()));
 
   app.use((error, req, res, _next) => {
     logEvent('service.error', { eventId: req.eventId, error: error?.name || 'Error', route: req.route?.path || null }, 'ERROR');
