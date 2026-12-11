@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.mjs';
-import { landingContent } from '../src/public-content.mjs';
+import { LANDING_DATE_PUBLISHED, landingContent } from '../src/public-content.mjs';
 
 const memory = () => { const values = new Map(); return { async get(k) { return values.get(k) || null; }, async set(k, v) { values.set(k, v); } }; };
 const summary = handle => ({ schemaVersion: 1, handle, generated: '2026-11-26T10:00:00.000Z', first: '2026-01-01', last: '2026-11-26', activeDays: 40, totals: { totalTokens: 1.5e9, totalCost: 812 }, models: [{ name: 'Opus 4.5' }], streak: { days: 9 } });
@@ -28,10 +28,16 @@ test('landing: readable HTML, metadata, canonical redirect, markdown alternate a
   assert.match(html, /<link rel="alternate" type="text\/markdown" href="\/tokount\/index\.md">/);
   assert.match(html, /property="og:image" content="https:\/\/mycx\.dev\/tokount\/og\.png"/);
   assert.match(html, /name="twitter:card" content="summary_large_image"/);
-  assert.match(html, /"@type":"SoftwareApplication"/);
-  assert.match(html, /"@type":"Offer"/);
-  assert.match(html, /"@type":"Organization"/);
-  JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1]);
+  const structuredData = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1]);
+  assert.equal(structuredData['@context'], 'https://schema.org');
+  assert.deepEqual(structuredData['@graph'].map(node => node['@type']), ['SoftwareApplication', 'WebSite', 'WebPage', 'BreadcrumbList']);
+  const software = structuredData['@graph'][0];
+  assert.equal(software.offers['@type'], 'Offer');
+  assert.equal(software.publisher.name, 'Mycelium LLC');
+  const webPage = structuredData['@graph'][2];
+  assert.equal(webPage.datePublished, LANDING_DATE_PUBLISHED);
+  assert.ok(Number.isFinite(Date.parse(webPage.dateModified)));
+  assert.ok(Date.parse(webPage.dateModified) >= Date.parse(webPage.datePublished));
   assert.match(html, /content="index, follow"/);
   assert.match(html, /rel="license"/);
   const withoutSlash = await fetch(`${base}/tokount`, { redirect: 'manual' });

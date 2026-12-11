@@ -2,6 +2,8 @@ const SITE = 'https://mycx.dev/tokount';
 const NPM = 'https://www.npmjs.com/package/tokount';
 const REPO = 'https://github.com/Mycelium-LLC/tokount';
 const LICENSE = `${REPO}/blob/main/LICENSE`;
+// First commit of service/public/index.html: afecb9d6eee51009bc78ad4e56ab4fb5778cf356.
+export const LANDING_DATE_PUBLISHED = '2026-11-22T19:11:33.000Z';
 
 /** One source for every word shared by the HTML landing, its markdown twin and the LLM files. */
 export const landingContent = {
@@ -56,7 +58,7 @@ const html = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;',
 const inlineHtml = value => html(value).replace(/`([^`]+)`/g, '<code>$1</code>');
 const multilineHtml = value => html(value).replaceAll('\n', '<br>');
 
-export function renderLanding(template, version) {
+export function renderLanding(template, version, dateModified = process.env.BUILT_AT || new Date().toISOString()) {
   const c = landingContent;
   const replacements = {
     META_TITLE: c.meta.title,
@@ -82,7 +84,10 @@ export function renderLanding(template, version) {
     REPOSITORY_URL: c.ownership.repository.url,
     TRADEMARK: c.ownership.trademark,
     AFFILIATION: c.ownership.affiliation,
-    SOFTWARE_VERSION: version
+    SOFTWARE_VERSION: version,
+    OWNER: c.ownership.owner,
+    DATE_PUBLISHED: LANDING_DATE_PUBLISHED,
+    DATE_MODIFIED: dateModified
   };
   c.steps.forEach((step, index) => {
     const n = index + 1;
