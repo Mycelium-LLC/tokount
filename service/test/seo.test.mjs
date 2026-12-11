@@ -24,7 +24,7 @@ test('landing: readable HTML, metadata, canonical redirect, markdown alternate a
   assert.match(html, /The privacy promise\./);
   assert.doesNotMatch(html, /\{\{[A-Z0-9_]+\}\}/);
   assert.match(html, /<link rel="canonical" href="https:\/\/mycx\.dev\/tokount\/">/);
-  assert.match(html, /<link rel="alternate" type="text\/markdown" href="https:\/\/mycx\.dev\/tokount\/index\.md">/);
+  assert.match(html, /<link rel="alternate" type="text\/markdown" href="\/tokount\/index\.md">/);
   assert.match(html, /property="og:image" content="https:\/\/mycx\.dev\/tokount\/og\.png"/);
   assert.match(html, /name="twitter:card" content="summary_large_image"/);
   assert.match(html, /"@type":"SoftwareApplication"/);
