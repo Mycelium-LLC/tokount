@@ -154,7 +154,8 @@ export async function createApp({ store, now = () => Date.now() }) {
     const doc = await store.get(handle);
     if (!doc) {
       logEvent('story.missing', { eventId: req.eventId, handleKey: handleKey(handle) });
-      res.status(404).type('html').send(notFoundHtml());
+      // A handle nobody has published yet: still a 404 (noindex), but the landing with "@handle has no tokount yet. Make it yours below.", as in 0.1.1.
+      res.status(404).type('html').send(landing.replace('<meta name="robots" content="index, follow">', '<meta name="robots" content="noindex">').replace('</body>', `<script>document.body.dataset.missing=${safeJson(handle)}</script></body>`));
       return null;
     }
     if (Date.parse(doc.expiresAt) <= now()) {

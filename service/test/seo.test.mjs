@@ -76,7 +76,7 @@ test('machine-readable landing routes share the landing content and correct craw
 
 test('unknown tokount paths return a useful noindex 404 page', async t => {
   const { base } = await serve(t);
-  for (const path of ['/tokount/not-a-real-handle', '/tokount/not/a/route']) {
+  for (const path of ['/tokount/not/a/route', '/tokount/a/b/c']) {
     const response = await fetch(base + path);
     assert.equal(response.status, 404, path);
     assert.match(response.headers.get('content-type'), /^text\/html/, path);
@@ -102,7 +102,12 @@ test('a story page is noindex with its own share image; a missing one is noindex
   assert.equal(image.headers.get('content-type'), 'image/png');
   const missing = await fetch(`${base}/tokount/nobody`);
   assert.equal(missing.status, 404);
-  assert.match(await missing.text(), /content="noindex"/);
+  const missingHtml = await missing.text();
+  assert.match(missingHtml, /content="noindex"/);
+  assert.match(missingHtml, /dataset\.missing="nobody"/, 'a missing handle keeps the landing with its "make it yours" note');
+  const unknown = await fetch(`${base}/tokount/no/such/page`);
+  assert.equal(unknown.status, 404);
+  assert.match(await unknown.text(), /This tokount page does not exist/);
   assert.equal((await fetch(`${base}/tokount/nobody/og.png`)).status, 404);
 });
 
