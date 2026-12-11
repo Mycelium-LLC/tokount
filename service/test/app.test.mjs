@@ -8,10 +8,13 @@ function memoryStore() {
 }
 const summary = handle => ({ schemaVersion: 1, handle, totals: { totalTokens: 1 }, models: [] });
 
-test('claim, protect, update and expire a handle', async () => {
+test('claim, protect, update and expire a handle', async t => {
   const store = memoryStore(); let clock = Date.parse('2026-11-22T12:00:00Z');
   const app = await createApp({ store, now: () => clock });
-  const server = app.listen(0); const base = `http://127.0.0.1:${server.address().port}`;
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve, reject) => { server.once('listening', resolve); server.once('error', reject); });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
   const claim = await fetch(`${base}/api/tokount`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ handle: 'niko', summary: summary('niko') }) });
   assert.equal(claim.status, 200); const first = await claim.json(); assert.ok(first.claimToken);
   const overwrite = await fetch(`${base}/api/tokount`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ handle: 'niko', summary: summary('niko') }) });
@@ -22,5 +25,22 @@ test('claim, protect, update and expire a handle', async () => {
   assert.equal((await fetch(`${base}/tokount/niko`)).status, 410);
   const reclaim = await fetch(`${base}/api/tokount`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ handle: 'niko', summary: summary('niko') }) });
   assert.equal(reclaim.status, 409);
-  server.close();
+});
+
+test('malformed publish JSON is a client error, not an Ops error', async t => {
+  const app = await createApp({ store: memoryStore() });
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve, reject) => { server.once('listening', resolve); server.once('error', reject); });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const events = [];
+  const originalLog = console.log;
+  console.log = value => events.push(value);
+  t.after(() => { console.log = originalLog; });
+
+  const response = await fetch(`http://127.0.0.1:${server.address().port}/api/tokount`, {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: '{'
+  });
+  assert.equal(response.status, 400);
+  assert.equal((await response.json()).error, 'Malformed JSON.');
+  assert.equal(events.some(line => String(line).includes('service.error')), false);
 });

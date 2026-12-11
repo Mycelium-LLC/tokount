@@ -3,29 +3,30 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>tokount: your Claude Code, Codex and Gemini usage, as a story</title>
-<meta name="description" content="One command reads your Claude Code, Codex and Gemini CLI history on your own computer and turns it into a story page you can share for 30 days: tokens, cost, models, streaks and peak hours.">
+<title>{{META_TITLE}}</title>
+<meta name="description" content="{{META_DESCRIPTION}}">
 <meta name="robots" content="index, follow">
 <link rel="canonical" href="https://mycx.dev/tokount/">
+<link rel="alternate" type="text/markdown" href="/tokount/index.md">
 <meta name="theme-color" content="#5b2bff">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="tokount">
-<meta property="og:title" content="tokount: your AI coding year, counted">
-<meta property="og:description" content="One command reads your Claude Code, Codex and Gemini CLI history on your own computer and turns it into a story page you can share for 30 days: tokens, cost, models, streaks and peak hours.">
+<meta property="og:title" content="{{META_TITLE}}">
+<meta property="og:description" content="{{META_DESCRIPTION}}">
 <meta property="og:url" content="https://mycx.dev/tokount/">
 <meta property="og:image" content="https://mycx.dev/tokount/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="tokount. Your AI coding year, counted. npx tokount --handle yourname">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="tokount: your AI coding year, counted">
-<meta name="twitter:description" content="One command reads your Claude Code, Codex and Gemini CLI history on your own computer and turns it into a story page you can share for 30 days: tokens, cost, models, streaks and peak hours.">
+<meta name="twitter:title" content="{{META_TITLE}}">
+<meta name="twitter:description" content="{{META_DESCRIPTION}}">
 <meta name="twitter:image" content="https://mycx.dev/tokount/og.png">
 <link rel="icon" href="/tokount/favicon.ico" sizes="32x32">
 <link rel="icon" href="/tokount/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/tokount/apple-touch-icon.png">
 <link rel="manifest" href="/tokount/manifest.webmanifest">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"tokount","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Windows, Linux","description":"One command reads your Claude Code, Codex and Gemini CLI history on your own computer and turns it into a story page you can share for 30 days: tokens, cost, models, streaks and peak hours.","url":"https://mycx.dev/tokount/","downloadUrl":"https://www.npmjs.com/package/tokount","installUrl":"https://www.npmjs.com/package/tokount","softwareVersion":"0.1.1","license":"https://opensource.org/licenses/MIT","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@type":"Organization","name":"Mycelium","url":"https://myceliumllc.dev"}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"SoftwareApplication","@id":"https://mycx.dev/tokount/#software","name":"tokount","applicationCategory":"DeveloperApplication","operatingSystem":"macOS, Windows, Linux","description":"{{META_DESCRIPTION}}","url":"https://mycx.dev/tokount/","downloadUrl":"https://www.npmjs.com/package/tokount","installUrl":"https://www.npmjs.com/package/tokount","softwareVersion":"{{SOFTWARE_VERSION}}","license":"https://opensource.org/licenses/MIT","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@type":"Organization","@id":"https://myceliumllc.dev/#organization","name":"{{OWNER}}","url":"https://myceliumllc.dev"}},{"@type":"WebSite","@id":"https://mycx.dev/#website","url":"https://mycx.dev/","name":"mycx.dev","publisher":{"@id":"https://myceliumllc.dev/#organization"}},{"@type":"WebPage","@id":"https://mycx.dev/tokount/#webpage","url":"https://mycx.dev/tokount/","name":"{{META_TITLE}}","description":"{{META_DESCRIPTION}}","isPartOf":{"@id":"https://mycx.dev/#website"},"about":{"@id":"https://mycx.dev/tokount/#software"},"datePublished":"{{DATE_PUBLISHED}}","dateModified":"{{DATE_MODIFIED}}","breadcrumb":{"@id":"https://mycx.dev/tokount/#breadcrumb"}},{"@type":"BreadcrumbList","@id":"https://mycx.dev/tokount/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"mycx.dev","item":"https://mycx.dev/"},{"@type":"ListItem","position":2,"name":"tokount","item":"https://mycx.dev/tokount/"}]}]}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&amp;family=JetBrains+Mono:wght@400;700&amp;display=swap">
@@ -53,37 +54,36 @@
   <section class="hero shell">
     <div class="orb" aria-hidden="true"></div>
     <p class="missing" id="missing" hidden></p>
-    <div class="eyebrow">Your AI coding year, counted</div>
-    <h1>Meet <span>tokount.</span></h1>
-    <p>One command turns your Claude Code, Codex and Gemini history into a story worth sharing.</p>
-    <div class="command" id="start"><span class="prompt" aria-hidden="true">$</span><pre><code>npx tokount --handle yourname</code></pre><button class="copy" type="button" data-copy>Copy Command</button></div>
-    <p class="aside">Want to look first? <code>npx tokount --dry-run</code> shows your numbers and publishes nothing.</p>
+    <div class="eyebrow">{{META_EYEBROW}}</div>
+    <h1>{{HERO_TITLE_HTML}}</h1>
+    <p>{{HERO_SUMMARY}}</p>
+    <div class="command" id="start"><span class="prompt" aria-hidden="true">$</span><pre><code>{{COMMAND}}</code></pre><button class="copy" type="button" data-copy>{{COPY_LABEL}}</button></div>
+    <p class="aside">{{HERO_ASIDE}}</p>
   </section>
   <section class="steps" aria-label="How tokount works">
-    <article class="step"><div class="num">01 · COUNT</div><h2>Read locally.</h2><p>tokount reads Claude Code, Codex and Gemini CLI history on your computer. Nothing raw is uploaded.</p></article>
-    <article class="step"><div class="num">02 · DISTILL</div><h2>Keep the story.</h2><p>It turns billions of tokens into eras, streaks, peak hours and the models you kept coming back to.</p></article>
-    <article class="step"><div class="num">03 · SHARE</div><h2>Own the link.</h2><p>Your private token protects the handle. Nobody else can overwrite it. Rerun the command to renew.</p></article>
+    <article class="step"><div class="num">{{STEP_1_NUMBER}} · {{STEP_1_LABEL}}</div><h2>{{STEP_1_TITLE}}</h2><p>{{STEP_1_BODY}}</p></article>
+    <article class="step"><div class="num">{{STEP_2_NUMBER}} · {{STEP_2_LABEL}}</div><h2>{{STEP_2_TITLE}}</h2><p>{{STEP_2_BODY}}</p></article>
+    <article class="step"><div class="num">{{STEP_3_NUMBER}} · {{STEP_3_LABEL}}</div><h2>{{STEP_3_TITLE}}</h2><p>{{STEP_3_BODY}}</p></article>
   </section>
   <section class="demo shell">
-    <div class="demo-head"><h2>Not a dashboard.<br>A reveal.</h2><a class="demo-link" href="/tokount/nikotsy">Play Niko’s tokount →</a></div>
-    <div class="phone" id="phone"><div class="poster"><span class="poster-kicker">@nikotsy</span><span class="poster-title">Niko’s<br><em>tokount.</em></span><button class="poster-play" type="button" id="play">Play Niko’s tokount Here</button></div></div>
+    <div class="demo-head"><h2>{{DEMO_TITLE}}</h2><a class="demo-link" href="/tokount/nikotsy">{{DEMO_LINK_LABEL}}</a></div>
+    <div class="phone" id="phone"><div class="poster"><span class="poster-kicker">{{DEMO_POSTER_KICKER}}</span><span class="poster-title">{{DEMO_POSTER_TITLE_HTML}}</span><button class="poster-play" type="button" id="play">{{DEMO_PLAY_LABEL}}</button></div></div>
   </section>
   <section class="privacy shell" id="privacy">
-    <h2>The privacy promise.</h2>
+    <h2>{{PRIVACY_TITLE}}</h2>
     <div class="promises">
-      <div class="promise"><b>What leaves.</b><p>When you publish: a derived summary of totals, dates, model names and patterns. Project and folder names are never collected. A publish and <code>doctor</code> also send anonymous run counts (version, OS, records read, an error code); <code>TOKOUNT_TELEMETRY=0</code> or <code>DO_NOT_TRACK=1</code> turns them off. A dry run sends nothing.</p></div>
-      <div class="promise"><b>What stays.</b><p>Your prompts, responses, code, transcripts, file paths and project names never leave your computer.</p></div>
-      <div class="promise"><b>What expires.</b><p>The public page goes offline after 30 days. Run the same command again to update it and restart the clock.</p></div>
+      <div class="promise"><b>{{PRIVACY_1_TITLE}}</b><p>{{PRIVACY_1_BODY}}</p></div>
+      <div class="promise"><b>{{PRIVACY_2_TITLE}}</b><p>{{PRIVACY_2_BODY}}</p></div>
+      <div class="promise"><b>{{PRIVACY_3_TITLE}}</b><p>{{PRIVACY_3_BODY}}</p></div>
     </div>
   </section>
-  <section class="final shell"><h2>Want your own?</h2><div class="command"><span class="prompt" aria-hidden="true">$</span><pre><code>npx tokount --handle yourname</code></pre><button class="copy" type="button" data-copy>Copy Command</button></div></section>
+  <section class="final shell"><h2>{{FINAL_TITLE}}</h2><div class="command"><span class="prompt" aria-hidden="true">$</span><pre><code>{{COMMAND}}</code></pre><button class="copy" type="button" data-copy>{{COPY_LABEL}}</button></div></section>
 </main>
-<footer class="footer shell"><span>tokount by Mycelium</span><span>Open source on <a href="https://github.com/Mycelium-LLC/tokount">GitHub</a> · Not affiliated with Anthropic, OpenAI or Google</span></footer>
+<footer class="footer shell"><span>{{COPYRIGHT}} · <a rel="license" href="https://github.com/Mycelium-LLC/tokount/blob/main/LICENSE">{{LICENCE_LABEL}}</a></span><span>{{TRADEMARK}} {{AFFILIATION}} <a href="{{REPOSITORY_URL}}">{{REPOSITORY_LABEL}}</a>.</span></footer>
 <script>
-const command='npx tokount --handle yourname';
-document.querySelectorAll('[data-copy]').forEach(button=>button.addEventListener('click',async()=>{await navigator.clipboard.writeText(command);button.textContent='Command Copied';setTimeout(()=>button.textContent='Copy Command',1800)}));
+const command=document.querySelector('#start code').textContent;
+document.querySelectorAll('[data-copy]').forEach(button=>button.addEventListener('click',async()=>{await navigator.clipboard.writeText(command);button.textContent={{COPIED_LABEL_JSON}};setTimeout(()=>button.textContent={{COPY_LABEL_JSON}},1800)}));
 document.getElementById('play').addEventListener('click',()=>{const frame=document.createElement('iframe');frame.src='/tokount/nikotsy';frame.title='Niko’s tokount demo';document.getElementById('phone').replaceChildren(frame);frame.focus()});
-addEventListener('DOMContentLoaded',()=>{const handle=document.body.dataset.missing;if(!handle)return;const note=document.getElementById('missing');note.textContent=`@${handle} has no tokount yet. Make it yours below.`;note.hidden=false});
 </script>
 </body>
 </html>
