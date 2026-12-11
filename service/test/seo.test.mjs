@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.mjs';
+import { LANDING_DATE_PUBLISHED, landingContent } from '../src/public-content.mjs';
 
 const memory = () => { const values = new Map(); return { async get(k) { return values.get(k) || null; }, async set(k, v) { values.set(k, v); } }; };
 const summary = handle => ({ schemaVersion: 1, handle, generated: '2026-11-26T10:00:00.000Z', first: '2026-01-01', last: '2026-11-26', activeDays: 40, totals: { totalTokens: 1.5e9, totalCost: 812 }, models: [{ name: 'Opus 4.5' }], streak: { days: 9 } });
@@ -27,15 +28,24 @@ test('landing: readable HTML, metadata, canonical redirect, markdown alternate a
   assert.match(html, /<link rel="alternate" type="text\/markdown" href="\/tokount\/index\.md">/);
   assert.match(html, /property="og:image" content="https:\/\/mycx\.dev\/tokount\/og\.png"/);
   assert.match(html, /name="twitter:card" content="summary_large_image"/);
-  assert.match(html, /"@type":"SoftwareApplication"/);
-  assert.match(html, /"@type":"Offer"/);
-  assert.match(html, /"@type":"Organization"/);
-  JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1]);
+  const structuredData = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1]);
+  assert.equal(structuredData['@context'], 'https://schema.org');
+  assert.deepEqual(structuredData['@graph'].map(node => node['@type']), ['SoftwareApplication', 'WebSite', 'WebPage', 'BreadcrumbList']);
+  const software = structuredData['@graph'][0];
+  assert.equal(software.offers['@type'], 'Offer');
+  assert.equal(software.publisher.name, 'Mycelium LLC');
+  const webPage = structuredData['@graph'][2];
+  assert.equal(webPage.datePublished, LANDING_DATE_PUBLISHED);
+  assert.ok(Number.isFinite(Date.parse(webPage.dateModified)));
+  assert.ok(Date.parse(webPage.dateModified) >= Date.parse(webPage.datePublished));
   assert.match(html, /content="index, follow"/);
   assert.match(html, /rel="license"/);
   const withoutSlash = await fetch(`${base}/tokount`, { redirect: 'manual' });
   assert.equal(withoutSlash.status, 301);
   assert.equal(withoutSlash.headers.get('location'), '/tokount/');
+  const withQuery = await fetch(`${base}/tokount?utm=x`, { redirect: 'manual' });
+  assert.equal(withQuery.status, 301);
+  assert.equal(withQuery.headers.get('location'), '/tokount/?utm=x');
   const image = await fetch(`${base}/tokount/og.png`);
   assert.equal(image.headers.get('content-type'), 'image/png');
   const bytes = Buffer.from(await image.arrayBuffer());
@@ -53,7 +63,9 @@ test('machine-readable landing routes share the landing content and correct craw
   assert.match(markdownBody, /^---\ntitle:/);
   assert.match(markdownBody, /# Meet tokount\./);
   assert.match(markdownBody, /The privacy promise\./);
-  assert.match(markdownBody, /© 2026 Mycelium/);
+  assert.match(markdownBody, /publisher: Mycelium LLC/);
+  assert.match(markdownBody, /© 2026 Mycelium LLC/);
+  assert.match(markdownBody, /\[Open source on GitHub\]\(https:\/\/github\.com\/Mycelium-LLC\/tokount\)/);
 
   const llms = await fetch(`${base}/tokount/llms.txt`);
   assert.equal(llms.status, 200);
@@ -63,7 +75,9 @@ test('machine-readable landing routes share the landing content and correct craw
   assert.match(llmsBody, /npx tokount --handle yourname/);
   assert.match(llmsBody, /https:\/\/mycx\.dev\/tokount\/index\.md/);
   assert.match(llmsBody, /https:\/\/www\.npmjs\.com\/package\/tokount/);
-  assert.match(llmsBody, /Prompts, responses, code, transcripts, file paths and project names never leave/);
+  assert.match(llmsBody, /Your prompts, responses, code, transcripts, file paths and project names never leave/);
+  assert.ok(llmsBody.includes(landingContent.privacy.rows[0].body), 'llms.txt carries the shared telemetry wording verbatim');
+  assert.match(llmsBody, /© 2026 Mycelium LLC/);
 
   const full = await fetch(`${base}/tokount/llms-full.txt`);
   assert.equal(full.status, 200);
@@ -72,11 +86,13 @@ test('machine-readable landing routes share the landing content and correct craw
   assert.match(fullBody, /# Meet tokount\./);
   assert.match(fullBody, /The privacy promise\./);
   assert.match(fullBody, /Button states: Copy Command; Command Copied\./);
+  assert.doesNotMatch(fullBody, /\n---\ntitle:/, 'llms-full.txt has no mid-file YAML front matter');
+  assert.match(fullBody, /© 2026 Mycelium LLC/);
 });
 
 test('unknown tokount paths return a useful noindex 404 page', async t => {
   const { base } = await serve(t);
-  for (const path of ['/tokount/not/a/route', '/tokount/a/b/c']) {
+  for (const path of ['/tokount/not/a/route', '/tokount/a/b/c', '/tokount/x@y', '/tokount/-bad', '/tokount/Bad%20Name']) {
     const response = await fetch(base + path);
     assert.equal(response.status, 404, path);
     assert.match(response.headers.get('content-type'), /^text\/html/, path);
@@ -84,6 +100,7 @@ test('unknown tokount paths return a useful noindex 404 page', async t => {
     assert.match(html, /<meta name="robots" content="noindex">/, path);
     assert.match(html, /href="\/tokount\/"/, path);
     assert.match(html, /This tokount page does not exist\./, path);
+    assert.match(html, /<link rel="icon" href="\/tokount\/favicon\.svg" type="image\/svg\+xml">/, path);
   }
 });
 
@@ -104,7 +121,8 @@ test('a story page is noindex with its own share image; a missing one is noindex
   assert.equal(missing.status, 404);
   const missingHtml = await missing.text();
   assert.match(missingHtml, /content="noindex"/);
-  assert.match(missingHtml, /dataset\.missing="nobody"/, 'a missing handle keeps the landing with its "make it yours" note');
+  assert.match(missingHtml, /<p class="missing" id="missing">@nobody has no tokount yet\. Make it yours below\.<\/p>/, 'the server renders the missing-handle note without JavaScript');
+  assert.doesNotMatch(missingHtml, /dataset\.missing/, 'the missing-handle state does not depend on JavaScript');
   const unknown = await fetch(`${base}/tokount/no/such/page`);
   assert.equal(unknown.status, 404);
   assert.match(await unknown.text(), /This tokount page does not exist/);

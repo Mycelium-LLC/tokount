@@ -2,6 +2,8 @@ const SITE = 'https://mycx.dev/tokount';
 const NPM = 'https://www.npmjs.com/package/tokount';
 const REPO = 'https://github.com/Mycelium-LLC/tokount';
 const LICENSE = `${REPO}/blob/main/LICENSE`;
+// First commit of service/public/index.html: afecb9d6eee51009bc78ad4e56ab4fb5778cf356.
+export const LANDING_DATE_PUBLISHED = '2026-11-22T19:11:33.000Z';
 
 /** One source for every word shared by the HTML landing, its markdown twin and the LLM files. */
 export const landingContent = {
@@ -31,7 +33,7 @@ export const landingContent = {
   privacy: {
     title: 'The privacy promise.',
     rows: [
-      { title: 'What leaves.', body: 'When you publish: a derived summary of totals, dates, model names and patterns. Project and folder names are never collected. A publish and `doctor` also send anonymous run counts (version, OS, records read, an error code); `TOKOUNT_TELEMETRY=0` or `DO_NOT_TRACK=1` turns them off. A dry run sends nothing.' },
+      { title: 'What leaves.', body: 'When you publish: a derived summary of totals, dates, model names and patterns. Project and folder names are never collected. A publish and `doctor` also send anonymous run telemetry by default: CLI version, OS, architecture, Node major, command, duration, an error code when present, and each reader’s name, schema, history-found status, files, records, accepted, skipped, duplicates, invalid JSON, unreadable files and time. `TOKOUNT_TELEMETRY=0` or `DO_NOT_TRACK=1` turns it off. A dry run sends nothing.' },
       { title: 'What stays.', body: 'Your prompts, responses, code, transcripts, file paths and project names never leave your computer.' },
       { title: 'What expires.', body: 'The public page goes offline after 30 days. Run the same command again to update it and restart the clock.' }
     ]
@@ -39,9 +41,10 @@ export const landingContent = {
   finalTitle: 'Want your own?',
   actions: { copy: 'Copy Command', copied: 'Command Copied' },
   ownership: {
-    owner: 'Mycelium',
-    copyright: '© 2026 Mycelium',
+    owner: 'Mycelium LLC',
+    copyright: '© 2026 Mycelium LLC',
     licence: 'MIT License',
+    repository: { label: 'Open source on GitHub', url: REPO },
     trademark: 'Product names are trademarks of their respective owners.',
     affiliation: 'Not affiliated with Anthropic, OpenAI or Google.'
   }
@@ -55,7 +58,7 @@ const html = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;',
 const inlineHtml = value => html(value).replace(/`([^`]+)`/g, '<code>$1</code>');
 const multilineHtml = value => html(value).replaceAll('\n', '<br>');
 
-export function renderLanding(template, version) {
+export function renderLanding(template, version, dateModified = process.env.BUILT_AT || new Date().toISOString()) {
   const c = landingContent;
   const replacements = {
     META_TITLE: c.meta.title,
@@ -77,9 +80,14 @@ export function renderLanding(template, version) {
     COPY_LABEL_JSON: JSON.stringify(c.actions.copy),
     COPYRIGHT: c.ownership.copyright,
     LICENCE_LABEL: c.ownership.licence,
+    REPOSITORY_LABEL: c.ownership.repository.label,
+    REPOSITORY_URL: c.ownership.repository.url,
     TRADEMARK: c.ownership.trademark,
     AFFILIATION: c.ownership.affiliation,
-    SOFTWARE_VERSION: version
+    SOFTWARE_VERSION: version,
+    OWNER: c.ownership.owner,
+    DATE_PUBLISHED: LANDING_DATE_PUBLISHED,
+    DATE_MODIFIED: dateModified
   };
   c.steps.forEach((step, index) => {
     const n = index + 1;
@@ -135,7 +143,7 @@ ${c.privacy.rows.map(row => `### ${row.title}\n\n${row.body}`).join('\n\n')}
 
 Button states: ${c.actions.copy}; ${c.actions.copied}.
 
-${c.ownership.copyright}. [${c.ownership.licence}](${LICENSE}). ${c.ownership.trademark} ${c.ownership.affiliation}
+${c.ownership.copyright}. [${c.ownership.licence}](${LICENSE}). [${c.ownership.repository.label}](${c.ownership.repository.url}). ${c.ownership.trademark} ${c.ownership.affiliation}
 `;
 }
 
@@ -154,7 +162,11 @@ export function llmsText() {
 
 ## Privacy
 
-- [Privacy promise](${SITE}/index.md#the-privacy-promise): Prompts, responses, code, transcripts, file paths and project names never leave the computer. Publishing sends a derived summary; optional count-only run telemetry can be disabled.
+- [Privacy promise](${SITE}/index.md#the-privacy-promise): ${c.privacy.rows[0].body} ${c.privacy.rows[1].body}
+
+## Ownership
+
+${c.ownership.copyright}. [${c.ownership.licence}](${LICENSE}). [${c.ownership.repository.label}](${c.ownership.repository.url}).
 `;
 }
 
@@ -165,10 +177,10 @@ export function llmsFullText() {
 
 ${publicRoutes.map(route => `- [${route.title}](${route.markdown}): ${route.description}`).join('\n')}
 
-${landingMarkdown()}`;
+${landingMarkdown().replace(/^---\n[\s\S]*?\n---\n\n/, '')}`;
 }
 
 export function notFoundHtml() {
   const o = landingContent.ownership;
-  return `<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Page not found · tokount</title><style>body{box-sizing:border-box;margin:0;min-height:100vh;display:grid;place-items:center;padding:8vw;background:#0b0b0f;color:#f6f1e7;font-family:system-ui,sans-serif}main{max-width:42rem}p{font-size:clamp(18px,3vw,28px);line-height:1.4}h1{font-size:clamp(48px,12vw,120px);line-height:.85;margin:0}a{color:#d4ff3a;font-weight:800}footer{margin-block-start:48px;font-size:12px;line-height:1.6;text-transform:uppercase}</style></head><body><main><h1>404.</h1><p>This tokount page does not exist.</p><p><a href="/tokount/">Go to tokount home →</a></p><footer>${o.copyright} · <a rel="license" href="${LICENSE}">${o.licence}</a><br>${o.trademark}</footer></main></body></html>`;
+  return `<!doctype html><html lang="en" dir="ltr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Page not found · tokount</title><link rel="icon" href="/tokount/favicon.ico" sizes="32x32"><link rel="icon" href="/tokount/favicon.svg" type="image/svg+xml"><style>body{box-sizing:border-box;margin:0;min-height:100vh;display:grid;place-items:center;padding:8vw;background:#0b0b0f;color:#f6f1e7;font-family:system-ui,sans-serif}main{max-width:42rem}p{font-size:clamp(18px,3vw,28px);line-height:1.4}h1{font-size:clamp(48px,12vw,120px);line-height:.85;margin:0}a{color:#d4ff3a;font-weight:800}footer{margin-block-start:48px;font-size:12px;line-height:1.6;text-transform:uppercase}</style></head><body><main><h1>404.</h1><p>This tokount page does not exist.</p><p><a href="/tokount/">Go to tokount home →</a></p><footer>${o.copyright} · <a rel="license" href="${LICENSE}">${o.licence}</a><br>${o.trademark}</footer></main></body></html>`;
 }

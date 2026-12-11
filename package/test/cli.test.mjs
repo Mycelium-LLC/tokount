@@ -68,7 +68,7 @@ test('summary carries no paths and no project names', async () => {
   assert.equal(summary.totals.totalTokens, summary.agents.reduce((total, agent) => total + agent.tokens, 0));
 });
 
-test('telemetry payload is counts only', async () => {
+test('telemetry payload contains approved runtime metadata and reader counts only', async () => {
   const home = await makeHome();
   const { reports } = await collectHistory({ env: { TOKOUNT_HISTORY_HOME: home } });
   const payload = telemetryPayload({ command: 'publish', durationMs: 12.4, error: null, reports });
@@ -94,7 +94,7 @@ test('--dry-run, --json, --version and --help make no network call', async () =>
   assert.equal(api.hits.length, 0);
 });
 
-test('publish saves the claim token; telemetry is one counts-only call', async () => {
+test('publish saves the claim token; telemetry is one metadata-and-counts call', async () => {
   const api = await fakeApi();
   const home = await makeHome();
   const config = await mkdtemp(join(tmpdir(), 'tokount-config-'));
