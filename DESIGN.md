@@ -35,4 +35,4 @@
 - No buttons perform navigation and no links mutate state.
 - No standalone card containers.
 - Keyboard focus is visible; reduced motion is supported; landmarks and headings are semantic.
-- Existing handles cannot be overwritten. Pages expire after 30 days, while ownership remains reserved.
+- Existing handles cannot be overwritten. Pages expire after 30 days, while ownership remains reserved. The landing's live example (`nikotsy`) never expires.
