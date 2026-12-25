@@ -9,7 +9,7 @@ npx tokount --json                # the exact summary that would be sent
 npx tokount doctor                # what each history reader found (counts only)
 ```
 
-Running the command again updates the same page and restarts its 30 days.
+Running the command again updates the same page and restarts its 30 days. The one exception is the landing's live example, `mycx.dev/tokount/nikotsy`, which stays online.
 
 ## What it reads
 

@@ -15,6 +15,8 @@ const HANDLE = /^[a-z0-9](?:[a-z0-9._-]{0,37}[a-z0-9])?$/;
 /** The tab and home-screen icons, served at /tokount/<name>. These names (and the other files under /tokount/) can never be a handle. */
 const ICONS = { 'favicon.svg': 'image/svg+xml', 'favicon.ico': 'image/x-icon', 'favicon-32.png': 'image/png', 'apple-touch-icon.png': 'image/png', 'icon-192.png': 'image/png', 'icon-512.png': 'image/png', 'manifest.webmanifest': 'application/manifest+json' };
 const RESERVED = new Set([...Object.keys(ICONS), 'brand.svg', 'og.png', 'version.json', 'index.md', 'llms.txt', 'llms-full.txt']);
+/** The landing's live example (Niko's own story). It never goes offline; every other story does after 30 days. */
+const EXAMPLE_HANDLE = 'nikotsy';
 const hash = token => crypto.createHash('sha256').update(token).digest('hex');
 const safeJson = value => JSON.stringify(value).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e');
 const attr = value => String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
@@ -163,7 +165,7 @@ export async function createApp({ store, now = () => Date.now() }) {
       res.status(404).type('html').send(landing.replace('<meta name="robots" content="index, follow">', '<meta name="robots" content="noindex">').replace('<p class="missing" id="missing" hidden></p>', missing));
       return null;
     }
-    if (Date.parse(doc.expiresAt) <= now()) {
+    if (handle !== EXAMPLE_HANDLE && Date.parse(doc.expiresAt) <= now()) {
       logEvent('story.expired', { eventId: req.eventId, handleKey: handleKey(handle) });
       res.status(410).type('html').send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>@${handle} · tokount expired</title><style>body{margin:0;background:#0b0b0f;color:#f6f1e7;font:700 clamp(24px,6vw,72px) system-ui;display:grid;min-height:100vh;place-items:center;padding:8vw}a{color:#d4ff3a}</style><main>@${handle}’s tokount expired.<br><a href="/tokount/">Make your own →</a></main></html>`);
       return null;
