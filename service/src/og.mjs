@@ -62,7 +62,7 @@ export function landingSvg() {
   <text x="72" y="372" font-family="${D}" font-weight="800" font-size="40" fill="${C.cream}">Claude Code, Codex and Gemini history, as a story.</text>
   <rect x="48" y="440" width="1104" height="130" rx="65" fill="${C.ink}"/>
   <text x="104" y="522" font-family="${M}" font-weight="700" font-size="42" fill="${C.lime}">$</text>
-  <text x="150" y="522" font-family="${M}" font-weight="700" font-size="42" fill="${C.cream}">npx tokount</text>`, '');
+  <text x="150" y="522" font-family="${M}" font-weight="700" font-size="42" fill="${C.cream}">npx tokount --handle yourname</text>`, '');
 }
 
 export function png(svg) {

@@ -1,6 +1,8 @@
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.mjs';
+import { readSummary } from '../src/summary.mjs';
 
 function memoryStore() {
   const values = new Map();
@@ -59,4 +61,89 @@ test('malformed publish JSON is a client error, not an Ops error', async t => {
   assert.equal(response.status, 400);
   assert.equal((await response.json()).error, 'Malformed JSON.');
   assert.equal(events.some(line => String(line).includes('service.error')), false);
+});
+
+/** A full summary with the fields package/lib/summary.mjs sends. */
+const full = (handle, model = 'claude-opus-5-6', name = 'Opus 5.6') => ({
+  schemaVersion: 1, handle, generated: '2026-12-20T10:00:00.000Z', first: '2026-11-02', last: '2026-12-20', span: 49, activeDays: 3,
+  totals: { inputTokens: 1, outputTokens: 2, cacheReadTokens: 3, cacheCreationTokens: 4, totalTokens: 10, totalCost: null }, cacheShare: 0.3,
+  streak: { days: 1, from: '2026-11-02', to: '2026-11-02' }, bigDay: { date: '2026-11-02', cost: null, tokens: 5, models: [name] }, bigTokDay: { date: '2026-11-02', tokens: 5 },
+  agents: [{ name: 'claude', cost: null, tokens: 10, days: 3 }],
+  models: [{ id: model, name, cost: null, tokens: 10, out: 2, first: '2026-11-02', last: '2026-12-20', agent: 'claude', days: 3 }], modelCount: 1,
+  eras: [{ id: model, name, from: '2026-11', to: '2026-12' }], months: [{ month: '2026-11', claude: null }], monthOut: [{ month: '2026-11', out: 2, pricedOut: 0, cost: null, days: 3 }],
+  sessMonths: [{ month: '2026-11', n: 1, out: 2 }], sessionsByAgent: { claude: 1 }, sessionsAll: 1, today: '2026-12-20',
+  weekday: Array(7).fill(0), heat: Array.from({ length: 7 }, () => Array(24).fill(0)), byHour: Array(24).fill(0), peakHour: 10, night: 0, morning: 0,
+  sessions: { count: 1, top: { cost: null, tokens: 10, first: '2026-11-02T10:00:00.000Z', last: '2026-12-20T10:00:00Z' }, longestHours: 1 },
+  projects: [], words: 1.5, pricing: { generated: '2026-12-26', unpricedTokens: 10, unpricedModels: [model] }
+});
+
+test('a summary is read field by field: a good one is unchanged, an unexpected value is named', () => {
+  const good = full('ada');
+  assert.deepEqual(readSummary(good), { summary: good, problems: [] });
+  for (const id of ['claude-opus-4-5@20250929', 'openrouter/anthropic/claude-opus-5.6:beta', 'claude-opus-5-6[1m]', 'arn:aws:bedrock:us-east-1:000000000000:inference-profile/x']) assert.deepEqual(readSummary(full('ada', id)).problems, [], id);
+  const cases = [
+    ['models[0].name', s => { s.models[0].name = 'a<b>'; }], ['models[0].id', s => { s.models[0].id = 'x"y'; }], ['agents[0].name', s => { s.agents[0].name = 'other'; }],
+    ['eras[0].name', s => { s.eras[0].name = '&lt;'; }], ['bigDay.models[0]', s => { s.bigDay.models = ["it's"]; }], ['pricing.unpricedModels[0]', s => { s.pricing.unpricedModels = ['`x`']; }],
+    ['streak.days', s => { s.streak.days = '4'; }], ['totals.totalTokens', s => { s.totals.totalTokens = '10'; }], ['agents[0].days', s => { s.agents[0].days = '<i>'; }], ['heat[1][2]', s => { s.heat[1][2] = 'x'; }],
+    ['first', s => { s.first = '2026-13-40'; }], ['generated', s => { s.generated = 'now'; }], ['months[0].month', s => { s.months[0].month = 'May'; }], ['span', s => { s.span = -1; }], ['streak', s => { s.streak = 'x'; }]
+  ];
+  for (const [path, change] of cases) {
+    const bad = full('ada'); change(bad);
+    const { summary, problems } = readSummary(bad);
+    assert.equal(problems[0], path);
+    if (path !== 'agents[0].name') assert.deepEqual(readSummary(summary).problems, [], `${path}: the clean copy is clean`); // an agent we don't know is shown as "unknown"
+    assert.doesNotMatch(JSON.stringify(summary), /[<>&'`]/, path);
+  }
+  const extra = { ...full('ada'), note: 'x', months: [{ month: '2026-11', claude: 1, other: 2 }] };
+  assert.equal(readSummary(extra).summary.note, undefined);
+  assert.deepEqual(readSummary(extra).summary.months, [{ month: '2026-11', claude: 1 }]);
+});
+
+test('publish refuses unexpected values; a story stored earlier still opens, from a clean copy', async t => {
+  const store = memoryStore();
+  const app = await createApp({ store, now: () => Date.parse('2026-12-26T00:00:00Z') });
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve, reject) => { server.once('listening', resolve); server.once('error', reject); });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const publish = body => fetch(`${base}/api/tokount`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ handle: body.handle, summary: body }) });
+  const refused = await publish(full('ada', 'claude-opus-5-6', 'a<b>c'));
+  assert.equal(refused.status, 400);
+  const { error } = await refused.json();
+  assert.match(error, /bigDay\.models\[0\]/);
+  assert.doesNotMatch(error, /a<b>c/, 'the value itself is not repeated');
+  assert.equal(store.values.has('ada'), false);
+  assert.equal((await publish(full('ada'))).status, 200);
+  assert.deepEqual(store.values.get('ada').summary, full('ada'));
+
+  store.values.set('old', { summary: { ...full('old', 'claude-opus-5-6', '</script><b>c'), streak: { days: '<i>', from: '2026-11-02', to: '2026-11-02' } }, expiresAt: '2027-01-01T00:00:00Z', updatedAt: 'x' });
+  const old = await fetch(`${base}/tokount/old`);
+  assert.equal(old.status, 200);
+  const data = (await old.text()).match(/<script type="application\/json" id="data">(.*?)<\/script>/)[1];
+  assert.equal(JSON.parse(data).models[0].name, '/scriptbc');
+  assert.equal(JSON.parse(data).streak.days, 0);
+  assert.equal((await fetch(`${base}/tokount/old/og.png`)).status, 200);
+});
+
+test('pages run only their own script', async t => {
+  const store = memoryStore();
+  store.values.set('ada', { summary: full('ada'), expiresAt: '2999-01-01T00:00:00Z', updatedAt: 'x' });
+  const app = await createApp({ store });
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve, reject) => { server.once('listening', resolve); server.once('error', reject); });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  for (const path of ['/tokount/', '/tokount/ada', '/tokount/nobody', '/tokount/a/b', '/tokount/index.md', '/tokount/favicon.svg', '/api/health']) {
+    const response = await fetch(base + path);
+    const policy = response.headers.get('content-security-policy');
+    assert.match(policy, /default-src 'none'/, path);
+    assert.doesNotMatch(policy.match(/script-src[^;]*/)[0], /unsafe|https:|\*/, path);
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff', path);
+    const html = await response.text();
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    if (response.headers.get('content-type').startsWith('text/html') && path !== '/tokount/a/b') assert.equal(scripts.length, 1, path);
+    for (const [, code] of scripts) assert.ok(policy.includes(createHash('sha256').update(code).digest('base64')), `${path}: the page's own script is allowed`);
+    assert.doesNotMatch(html, / on(?:load|click|error)=/, `${path}: no inline handlers`);
+  }
+  assert.match((await fetch(`${base}/tokount/ada`)).headers.get('content-security-policy'), /; sandbox allow-scripts /);
 });
