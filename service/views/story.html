@@ -197,10 +197,14 @@ function runCounters(el){
 
 /* ---------- derived numbers ---------- */
 const T=D.totals;
+/* a model with no known list price is named and left out of the cost: never shown as $0 */
+const UNPRICED=(D.pricing&&D.pricing.unpricedModels)||[];
+const PRICED=T.totalCost>0;
+const costText=PRICED?(T.totalCost<1?'<$1':fmtUSD(T.totalCost)):'Not priced';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const WAR_AND_PEACE=587287; // words
 const books=D.words/WAR_AND_PEACE;
-const claude=D.agents.find(a=>a.name==='claude')||{cost:0};
-const totalAgentCost=D.agents.reduce((s,a)=>s+a.cost,0);
+const topAgent=D.agents.find(a=>a.name==='claude')||D.agents[0];
 const totalAgentTokens=D.agents.reduce((s,a)=>s+a.tokens,0);
 const topModel=D.models[0];
 const wdMax=D.weekday.indexOf(Math.max(...D.weekday));
@@ -239,7 +243,7 @@ S.push({p:'ink',html:`
     <img class="lockup" data-r src="${LOCKUP.white}" alt="Mycelium">
     <div class="kicker" data-r>${day(D.first)} → ${day(D.last)}</div>
     <div class="huge" data-r style="--d:1">${H}’s<br><span style="color:#d4ff3a" class="word">tokount.</span></div>
-    <p class="say" data-r style="--d:2">${span} days. ${D.agents.length} coding agents. One question: what did all of it add up to?</p>
+    <p class="say" data-r style="--d:2">${span} days. ${D.agents.length} coding agent${D.agents.length===1?'':'s'}. One question: what did all of it add up to?</p>
   </div>`});
 
 /* 2. how it began */
@@ -269,10 +273,10 @@ S.push({p:'violet',html:`
 S.push({p:'magma',ghost:'$',html:`
   <div class="inner">
     <div class="kicker" data-r>At API list prices</div>
-    <div class="big" data-r style="--d:1">The bill ${H} didn't pay</div>
-    <div class="huge" data-r style="--d:2"><span data-count="${T.totalCost}" data-fmt="usd" data-dur="2600">$0</span></div>
-    <p class="say" data-r style="--d:3">Not an invoice. Just what the same usage would cost at public API list prices.</p>
-    <p class="fine" data-r style="--d:4">List prices for every token. A subscription may have cost far less.</p>
+    <div class="big" data-r style="--d:1">${PRICED?`The bill ${H} didn't pay`:'No price tag yet'}</div>
+    <div class="huge" data-r style="--d:2">${T.totalCost>=1?`<span data-count="${T.totalCost}" data-fmt="usd" data-dur="2600">${costText}</span>`:costText.replace('<','&lt;')}</div>
+    <p class="say" data-r style="--d:3">${PRICED?'Not an invoice. Just what the same usage would cost at public API list prices.':'The models used here have no known public list price, so there is no cost to show.'}</p>
+    <p class="fine" data-r style="--d:4">${UNPRICED.length?`Not priced${PRICED?' and not in this number':''}: ${UNPRICED.map(esc).join(', ')}.${PRICED?' ':''}`:''}${PRICED?'A subscription may have cost far less.':''}</p>
   </div>`});
 
 /* 5. eras */
@@ -308,7 +312,7 @@ const AG={claude:'#ff8a3d',codex:'#d4ff3a',gemini:'#7aa2ff'};
 S.push({p:'ink',html:`
   <div class="inner">
     <div class="kicker" data-r>${H}’s agents</div>
-    <div class="big" data-r style="--d:1">${pct(claude.tokens/totalAgentTokens)} Claude Code.</div>
+    <div class="big" data-r style="--d:1">${pct(topAgent.tokens/totalAgentTokens)} ${({claude:'Claude Code',codex:'Codex',gemini:'Gemini'})[topAgent.name]||topAgent.name}.</div>
     <div class="split" data-r style="--d:2">${D.agents.map(a=>`<div style="flex:${Math.max(a.tokens/totalAgentTokens,.035)};background:${AG[a.name]||'#fff'};color:#0b0b0f">${pct(a.tokens/totalAgentTokens)}</div>`).join('')}</div>
     <div class="legend" data-r style="--d:3">${D.agents.map(a=>`<div><b style="color:${AG[a.name]}">${a.name[0].toUpperCase()+a.name.slice(1)}</b>${short(a.tokens)} tokens<br>${a.days} days · ${fmtInt((D.sessionsByAgent||{})[a.name]||0)} sessions</div>`).join('')}</div>
   </div>`});
@@ -331,12 +335,13 @@ S.push({p:'blue',html:`
     <div class="kicker" data-r>Tokens written, month by month</div>
     <div class="big" data-r style="--d:1">${peakOut.k===curMonth?`${mon(peakOut.k)} isn't over, and it's already ${H}’s biggest month.`:`${mon(peakOut.k)} was ${H}’s biggest month.`}</div>
     <div class="months" data-r style="--d:2">${outMonths.map((m,i)=>`<div><span class="${m.out<1?'zero':''} ${m.k===curMonth?'partial':''}" style="block-size:${m.out<1?2:Math.max(3,m.out/Math.max(oMax,paceOut)*100)}%;--d:${i};${m.k===curMonth?`--pace:${(paceOut/m.out*100).toFixed(1)}%`:''}"></span><em>${MONTHS[+m.k.slice(5)-1][0]}</em></div>`).join('')}</div>
-    <p class="say" data-r style="--d:3">${cm?`<b>${short(perDay(cm))} tokens a day</b> in ${mon(curMonth)}, ${(perDay(cm)/perDay(aug)).toFixed(1)}× ${mon(aug.k)}. At this pace the month ends near ${short(paceOut)}.`:''}</p>
+    <p class="say" data-r style="--d:3">${cm?`<b>${short(perDay(cm))} tokens a day</b> in ${mon(curMonth)}${aug!==cm&&aug.out>0?`, ${(perDay(cm)/perDay(aug)).toFixed(1)}× ${mon(aug.k)}`:''}. At this pace the month ends near ${short(paceOut)}.`:''}</p>
     <p class="fine" data-r style="--d:4">Output tokens: what the models actually wrote. ${cm?`${mon(curMonth)} is shown so far (solid) and at its current pace (outline).`:''}</p>
   </div>`});
 
 /* 8b. more for less: list price per million tokens written */
-const effMonths=outMonths.filter(m=>m.out>=5e6).map(m=>({...m,per:m.cost/(m.out/1e6)}));
+// only words from models with a price: pages made before 0.2.0 don't say which those are, so they count them all
+const effMonths=outMonths.map(m=>({...m,out:m.pricedOut??m.out})).filter(m=>m.out>=5e6&&m.cost>0).map(m=>({...m,per:m.cost/(m.out/1e6)}));
 const effPeak=effMonths.reduce((a,b)=>b.per>a.per?b:a,effMonths[0]||{per:0});
 const effNow=effMonths[effMonths.length-1]||effPeak;
 const effMax=Math.max(...effMonths.map(m=>m.per));
@@ -555,7 +560,7 @@ async function drawCard(){
     g.fillStyle=m.k===curMonth?lime:(m.k===peakOut.k?lime:'rgba(246,241,231,.85)');
     g.beginPath();g.roundRect(x,by+bh-h,cw,h,[6,6,0,0]);g.fill();
     if(m.k===curMonth&&paceOut>m.out){const hp=paceOut/top*bh;g.setLineDash([8,6]);g.strokeStyle=lime;g.lineWidth=3;g.beginPath();g.roundRect(x,by+bh-hp,cw,hp,[6,6,0,0]);g.stroke();g.setLineDash([])}});
-  const stats=[[short(T.totalTokens),'tokens'],[fmtUSD(T.totalCost),'at list price'],[topModel.name,'top model'],[hr(D.peakHour),'peak hour']];
+  const stats=[[short(T.totalTokens),'tokens'],[costText,'at list price'],[topModel.name,'top model'],[hr(D.peakHour),'peak hour']];
   const sy=py+296;
   stats.forEach((st,i)=>{const x=100+(i%2)*450, yy=sy+Math.floor(i/2)*128;
     g.fillStyle=i===0?lime:cream;g.font=`800 64px ${F}`;g.fillText(st[0],x,yy);

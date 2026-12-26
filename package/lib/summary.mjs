@@ -1,5 +1,5 @@
 import { collectHistory } from './collectors/index.mjs';
-import { estimateCost, priceOf, pricesGenerated } from './prices.mjs';
+import { addCost, estimateCost, priceOf, pricesGenerated } from './prices.mjs';
 
 const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 const dayFormatter = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -24,14 +24,14 @@ export function prettyModel(id) {
   if (family === 'claude') return /^\d/.test(title[0] || '') || !title.length ? ['Claude', ...title].join(' ') : title.join(' ');
   return [family[0].toUpperCase() + family.slice(1), ...title].join(' ');
 }
-const emptyTokens = () => ({ inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0, totalTokens: 0, totalCost: 0 });
+const emptyTokens = () => ({ inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheCreationTokens: 0, totalTokens: 0, totalCost: null });
 const addTokens = (target, item, cost = estimateCost(item)) => {
   target.inputTokens += item.inputTokens;
   target.outputTokens += item.outputTokens;
   target.cacheReadTokens += item.cacheReadTokens;
   target.cacheCreationTokens += item.cacheCreationTokens;
   target.totalTokens += item.totalTokens;
-  target.totalCost += cost;
+  target.totalCost = addCost(target.totalCost, cost);
 };
 
 export async function collectSummary({ handle, history } = {}) {
@@ -49,6 +49,7 @@ export async function collectSummary({ handle, history } = {}) {
   const weekday = Array(7).fill(0);
   const heat = Array.from({ length: 7 }, () => Array(24).fill(0));
   const sessionCosts = new Map();
+  let unpricedTokens = 0;
 
   for (const item of events) {
     const cost = estimateCost(item);
@@ -57,20 +58,21 @@ export async function collectSummary({ handle, history } = {}) {
     const weekdayNumber = weekdayIndex.get(weekdayFormatter.format(new Date(item.timestamp)));
     const hour = Number(hourFormatter.format(new Date(item.timestamp)));
     addTokens(totals, item, cost);
+    if (cost === null) unpricedTokens += item.totalTokens;
     weekday[weekdayNumber] += item.totalTokens;
     heat[weekdayNumber][hour] += item.totalTokens;
 
     const dayRow = dayMap.get(day) || { period: day, ...emptyTokens(), models: new Set() };
     addTokens(dayRow, item, cost); dayRow.models.add(item.model); dayMap.set(day, dayRow);
-    const agent = agentMap.get(item.agent) || { name: item.agent, cost: 0, tokens: 0, daySet: new Set() };
-    agent.cost += cost; agent.tokens += item.totalTokens; agent.daySet.add(day); agentMap.set(item.agent, agent);
-    const model = modelMap.get(item.model) || { id: item.model, name: prettyModel(item.model), cost: 0, tokens: 0, out: 0, first: day, last: day, daySet: new Set(), agent: item.agent };
-    model.cost += cost; model.tokens += item.totalTokens; model.out += item.outputTokens; model.first = model.first < day ? model.first : day; model.last = model.last > day ? model.last : day; model.daySet.add(day); modelMap.set(item.model, model);
+    const agent = agentMap.get(item.agent) || { name: item.agent, cost: null, tokens: 0, daySet: new Set() };
+    agent.cost = addCost(agent.cost, cost); agent.tokens += item.totalTokens; agent.daySet.add(day); agentMap.set(item.agent, agent);
+    const model = modelMap.get(item.model) || { id: item.model, name: prettyModel(item.model), cost: null, tokens: 0, out: 0, first: day, last: day, daySet: new Set(), agent: item.agent };
+    model.cost = addCost(model.cost, cost); model.tokens += item.totalTokens; model.out += item.outputTokens; model.first = model.first < day ? model.first : day; model.last = model.last > day ? model.last : day; model.daySet.add(day); modelMap.set(item.model, model);
     const era = eraMonths.get(month) || new Map(); era.set(item.model, (era.get(item.model) || 0) + item.totalTokens); eraMonths.set(month, era);
-    const agentMonth = months.get(month) || { month }; agentMonth[item.agent] = (agentMonth[item.agent] || 0) + cost; months.set(month, agentMonth);
-    const outputMonth = monthOut.get(month) || { month, out: 0, cost: 0, daySet: new Set() };
-    outputMonth.out += item.outputTokens; outputMonth.cost += cost; outputMonth.daySet.add(day); monthOut.set(month, outputMonth);
-    const sessionKey = `${item.agent}:${item.sessionId}`; sessionCosts.set(sessionKey, (sessionCosts.get(sessionKey) || 0) + cost);
+    const agentMonth = months.get(month) || { month }; agentMonth[item.agent] = addCost(agentMonth[item.agent] ?? null, cost); months.set(month, agentMonth);
+    const outputMonth = monthOut.get(month) || { month, out: 0, pricedOut: 0, cost: null, daySet: new Set() };
+    outputMonth.out += item.outputTokens; if (cost !== null) outputMonth.pricedOut += item.outputTokens; outputMonth.cost = addCost(outputMonth.cost, cost); outputMonth.daySet.add(day); monthOut.set(month, outputMonth);
+    const sessionKey = `${item.agent}:${item.sessionId}`; sessionCosts.set(sessionKey, addCost(sessionCosts.get(sessionKey) ?? null, cost));
   }
 
   const rows = [...dayMap.values()].sort((a, b) => a.period.localeCompare(b.period));
@@ -104,12 +106,12 @@ export async function collectSummary({ handle, history } = {}) {
     bigDay: { date: bigDay.period, cost: bigDay.totalCost, tokens: bigDay.totalTokens, models: [...bigDay.models].map(prettyModel) }, bigTokDay: { date: bigDay.period, tokens: bigDay.totalTokens },
     agents, models: models.slice(0, 8), modelCount: models.length, eras,
     months: [...months.values()].sort((a, b) => a.month.localeCompare(b.month)),
-    monthOut: [...monthOut.values()].map(row => ({ month: row.month, out: row.out, cost: row.cost, days: row.daySet.size })).sort((a, b) => a.month.localeCompare(b.month)),
+    monthOut: [...monthOut.values()].map(row => ({ month: row.month, out: row.out, pricedOut: row.pricedOut, cost: row.cost, days: row.daySet.size })).sort((a, b) => a.month.localeCompare(b.month)),
     sessMonths: [...sessMonths.values()].sort((a, b) => a.month.localeCompare(b.month)), sessionsByAgent, sessionsAll: sessions.length,
     today: localDay(new Date()), weekday, heat, byHour, peakHour: byHour.indexOf(Math.max(...byHour)), night: [...byHour.slice(22), ...byHour.slice(0, 5)].reduce((sum, value) => sum + value, 0) / totalHour, morning: byHour.slice(5, 10).reduce((sum, value) => sum + value, 0) / totalHour,
-    sessions: { count: sessionsByAgent.claude || 0, top: { cost: topSession ? sessionCosts.get(`claude:${topSession.id}`) || 0 : 0, tokens: topSession?.totalTokens || 0, first: topSession?.first || days[0], last: topSession?.last || days.at(-1) }, longestHours: longestSession ? durationHours(longestSession) : 0 },
+    sessions: { count: sessionsByAgent.claude || 0, top: { cost: topSession ? sessionCosts.get(`claude:${topSession.id}`) ?? null : null, tokens: topSession?.totalTokens || 0, first: topSession?.first || days[0], last: topSession?.last || days.at(-1) }, longestHours: longestSession ? durationHours(longestSession) : 0 },
     projects: [], words: totals.outputTokens * 0.75,
-    pricing: { generated: pricesGenerated, unpricedModels: models.filter(model => !priceOf(model.id)).map(model => model.id) }
+    pricing: { generated: pricesGenerated, unpricedTokens, unpricedModels: models.filter(model => !priceOf(model.id)).map(model => model.id) }
   };
 }
 

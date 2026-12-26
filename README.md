@@ -1,15 +1,16 @@
 # tokount
 
-**TL;DR:** One command reads a developer's Claude Code, Codex and Gemini CLI history on their own computer and publishes a story page at `mycx.dev/tokount/<handle>` for 30 days. This repo holds the `tokount` npm CLI and the Cloud Run service behind the page; it's a Mycelium product (Vault entity E-307).
+**TL;DR:** One command reads a developer's Claude Code, Codex and Gemini CLI history on their own computer, shows the numbers, and publishes a story page at `mycx.dev/tokount/<handle>` for 30 days if they say yes. The guide for people using it is the npm README, [`package/README.md`](package/README.md). This repo holds the `tokount` npm CLI and the Cloud Run service behind the page; it's a Mycelium product (Vault entity E-307).
 
 ```bash
-npx tokount --handle yourname     # read, then publish the story
-npx tokount --dry-run             # read and print the summary; publish nothing
+npx tokount                       # read and show the numbers, then ask before publishing
+npx tokount --handle <name>       # read, then publish the story without asking
+npx tokount --dry-run             # read and show the numbers; never ask, publish nothing
 npx tokount --json                # the exact summary that would be sent
 npx tokount doctor                # what each history reader found (counts only)
 ```
 
-Running the command again updates the same page and restarts its 30 days. The one exception is the landing's live example, `mycx.dev/tokount/nikotsy`, which stays online.
+Publishing again under the same handle updates the same page and restarts its 30 days. The one exception is the landing's live example, `mycx.dev/tokount/nikotsy`, which stays online.
 
 ## What it reads
 
@@ -21,13 +22,13 @@ Running the command again updates the same page and restarts its 30 days. The on
 
 The same paths hold on macOS, Linux and Windows. How each reader works, and how it was checked against ccusage, is in [docs/collectors.md](docs/collectors.md).
 
-Cost is at list prices from [`package/lib/prices.json`](package/lib/prices.json), generated from LiteLLM's public price list by `node scripts/update-prices.mjs`. The CLI calls nothing to price a model; a model with no price counts as $0 and is named in the summary.
+Cost is at list prices from [`package/lib/prices.json`](package/lib/prices.json), generated from LiteLLM's public price list by `node scripts/update-prices.mjs`, then checked against the providers' own pages. A long prompt is priced at the model's long-prompt rate. The CLI calls nothing to price a model; a model with no price is named as not priced and left out of the cost, never counted as $0.
 
 ## Privacy and ownership
 
 - Only a derived summary leaves the computer: totals, dates, model names and patterns (no time zone). Prompts, responses, code, file paths and project names never do.
 - The first publish creates a claim token in `~/.config/tokount/credentials.json`. A handle can only be changed with its token, and expiry doesn't release it.
-- A publish and `doctor` send run telemetry by default: the CLI version, OS, architecture, Node major, command, duration, an error code when present, and each reader's name, schema, history-found status and counts. `TOKOUNT_TELEMETRY=0` (or `DO_NOT_TRACK=1`) turns it off. A dry run sends nothing. See [docs/analytics.md](docs/analytics.md).
+- A publish and `doctor` send run telemetry by default: the CLI version, OS, architecture, Node major, command, duration, an error code when present, and each reader's name, schema, history-found status and counts. `TOKOUNT_TELEMETRY=0` (or `DO_NOT_TRACK=1`) turns it off. Looking without publishing (plain `npx tokount` without a yes, `--dry-run`, `--json`) sends nothing. See [docs/analytics.md](docs/analytics.md).
 
 ## Layout
 
