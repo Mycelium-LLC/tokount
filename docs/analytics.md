@@ -18,6 +18,7 @@ Every line is JSON with `severity`, `event`, `release` (the version), `revision`
 - `landing.view`
 - `story.view`, `story.missing`, `story.expired`
 - `publish.create`, `publish.update`, `publish.conflict`, `publish.reject`
+- `request.reject` (a request that can't be read: too large, malformed)
 - `cli.run` (CLI telemetry, below)
 - `service.error`
 

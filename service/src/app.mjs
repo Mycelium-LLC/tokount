@@ -19,13 +19,16 @@ const RESERVED = new Set([...Object.keys(ICONS), 'brand.svg', 'og.png', 'version
 /** The landing's live example (Niko's own story). It never goes offline; every other story does after 30 days. */
 const EXAMPLE_HANDLE = 'nikotsy';
 const hash = token => crypto.createHash('sha256').update(token).digest('hex');
-const safeJson = value => JSON.stringify(value).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e');
+/** JSON that can sit inside a script element: no character in it can end the element. */
+export const safeJson = value => JSON.stringify(value).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e');
 /** The Content-Security-Policy source for each inline script of a page; data blocks aren't scripts. */
 const scriptHashes = page => [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(([, code]) => `'sha256-${crypto.createHash('sha256').update(code).digest('base64')}'`);
 /** Pages run only their own inline script, and load nothing but the two font hosts and this site. */
 const policy = (scripts = [], extra = '') => `default-src 'none'; script-src ${scripts.join(' ') || "'none'"}; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'${extra}`;
 /** A story runs apart from the rest of mycx.dev: it can't read the site's cookies, storage or pages. */
 const STORY_SANDBOX = '; sandbox allow-scripts allow-downloads allow-popups allow-popups-to-escape-sandbox';
+/** A request field that should be text: anything else counts as missing. */
+const text = value => (typeof value === 'string' ? value : '');
 const attr = value => String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
 export const VERSION = pkg.version;
@@ -136,11 +139,11 @@ export async function createApp({ store, now = () => Date.now() }) {
   });
 
   app.post('/api/tokount', async (req, res) => {
-    const handle = String(req.body?.handle || '').toLowerCase();
+    const handle = text(req.body?.handle).toLowerCase();
     if (!HANDLE.test(handle) || RESERVED.has(handle)) { logEvent('publish.reject', { eventId: req.eventId, reason: 'invalid_handle' }, 'WARNING'); return res.status(400).json({ error: 'Invalid handle.' }); }
     const problem = validateSummary(req.body?.summary, handle);
     if (problem) { logEvent('publish.reject', { eventId: req.eventId, handleKey: handleKey(handle), reason: 'invalid_summary' }, 'WARNING'); return res.status(400).json({ error: problem }); }
-    const supplied = String(req.body?.claimToken || '');
+    const supplied = text(req.body?.claimToken);
     const current = await store.get(handle);
     let claimToken = null;
     if (current) {
@@ -213,6 +216,11 @@ export async function createApp({ store, now = () => Date.now() }) {
   app.use((error, req, res, _next) => {
     if (error?.type === 'entity.parse.failed') {
       return res.status(400).json({ error: 'Malformed JSON.', requestId: req.eventId });
+    }
+    // The request itself was wrong (too large, an unknown encoding…): say so plainly. It isn't our failure, so no Ops event.
+    if (error?.status >= 400 && error.status < 500) {
+      logEvent('request.reject', { eventId: req.eventId, reason: error.type || error.name }, 'WARNING');
+      return res.status(error.status).json({ error: error.status === 413 ? 'This request is too large.' : 'This request could not be read.', requestId: req.eventId });
     }
     logEvent('service.error', { eventId: req.eventId, error: error?.name || 'Error', route: req.route?.path || null }, 'ERROR');
     emitOps({ type: 'tokount.request_failed', severity: 'error', eventId: req.eventId, correlationId: req.eventId, payload: { error: error?.name || 'Error', message: String(error?.message || '').slice(0, 300), route: req.route?.path || null } });

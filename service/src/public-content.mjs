@@ -15,13 +15,13 @@ export const landingContent = {
   hero: {
     title: 'Meet tokount.',
     summary: 'One command turns your Claude Code, Codex and Gemini history into a story worth sharing.',
-    command: 'npx tokount --handle yourname',
-    aside: 'Want to look first? `npx tokount --dry-run` shows your numbers and publishes nothing.'
+    command: 'npx tokount',
+    aside: 'It shows your numbers first, on your computer. It publishes a page only if you say yes.'
   },
   steps: [
     { number: '01', label: 'COUNT', title: 'Read locally.', body: 'tokount reads Claude Code, Codex and Gemini CLI history on your computer. Nothing raw is uploaded.' },
     { number: '02', label: 'DISTILL', title: 'Keep the story.', body: 'It turns billions of tokens into eras, streaks, peak hours and the models you kept coming back to.' },
-    { number: '03', label: 'SHARE', title: 'Own the link.', body: 'Your private token protects the handle. Nobody else can overwrite it. Rerun the command to renew.' }
+    { number: '03', label: 'SHARE', title: 'Own the link.', body: 'Your private token protects the handle. Nobody else can overwrite it. Publish again to renew.' }
   ],
   demo: {
     title: 'Not a dashboard.\nA reveal.',
@@ -33,9 +33,9 @@ export const landingContent = {
   privacy: {
     title: 'The privacy promise.',
     rows: [
-      { title: 'What leaves.', body: 'When you publish: a derived summary of totals, dates, model names and patterns. Project and folder names are never collected. A publish and `doctor` also send anonymous run telemetry by default: CLI version, OS, architecture, Node major, command, duration, an error code when present, and each reader’s name, schema, history-found status, files, records, accepted, skipped, duplicates, invalid JSON, unreadable files and time. `TOKOUNT_TELEMETRY=0` or `DO_NOT_TRACK=1` turns it off. A dry run sends nothing.' },
+      { title: 'What leaves.', body: 'When you publish: a derived summary of totals, dates, model names and patterns. Project and folder names are never collected. A publish and `doctor` also send anonymous run telemetry by default: CLI version, OS, architecture, Node major, command, duration, an error code when present, and each reader’s name, schema, history-found status, files, records, accepted, skipped, duplicates, invalid JSON, unreadable files and time. `TOKOUNT_TELEMETRY=0` or `DO_NOT_TRACK=1` turns it off. Looking at your numbers without publishing sends nothing.' },
       { title: 'What stays.', body: 'Your prompts, responses, code, transcripts, file paths and project names never leave your computer.' },
-      { title: 'What expires.', body: 'The public page goes offline after 30 days. Run the same command again to update it and restart the clock.' }
+      { title: 'What expires.', body: 'The public page goes offline after 30 days. Publish again under the same name to update it and restart the clock.' }
     ]
   },
   finalTitle: 'Want your own?',
@@ -157,7 +157,7 @@ export function llmsText() {
 ## Use tokount
 
 - [${landing.title} landing](${landing.url}): What tokount reads, how sharing works and the privacy promise.
-- [Run tokount](${NPM}): Run \`${c.hero.command}\` or use \`npx tokount --dry-run\` to publish nothing.
+- [Run tokount](${NPM}): Run \`${c.hero.command}\` to see your numbers; it publishes a page only after you say yes. \`npx tokount --dry-run\` never asks and publishes nothing.
 - [Markdown landing](${landing.markdown}): The complete landing page in markdown.
 
 ## Privacy

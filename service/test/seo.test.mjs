@@ -5,7 +5,7 @@ import { storySvg } from '../src/og.mjs';
 import { LANDING_DATE_PUBLISHED, landingContent } from '../src/public-content.mjs';
 
 const memory = () => { const values = new Map(); return { async get(k) { return values.get(k) || null; }, async set(k, v) { values.set(k, v); } }; };
-const summary = handle => ({ schemaVersion: 1, handle, generated: '2026-11-26T10:00:00.000Z', first: '2026-01-01', last: '2026-11-26', activeDays: 40, totals: { totalTokens: 1.5e9, totalCost: 812 }, models: [{ name: 'Opus 4.5' }], streak: { days: 9 } });
+const summary = handle => ({ schemaVersion: 1, handle, generated: '2026-11-26T10:00:00.000Z', first: '2026-01-01', last: '2026-11-26', activeDays: 40, totals: { totalTokens: 1.5e9, totalCost: 812 }, models: [{ id: 'claude-opus-4-5', name: 'Opus 4.5', tokens: 1.5e9, first: '2026-01-01', last: '2026-11-26' }], streak: { days: 9 } });
 
 async function serve(t) {
   const app = await createApp({ store: memory(), now: () => Date.parse('2026-11-26T12:00:00Z') });
@@ -73,7 +73,7 @@ test('machine-readable landing routes share the landing content and correct craw
   assert.match(llms.headers.get('content-type'), /^text\/plain/);
   const llmsBody = await llms.text();
   assert.match(llmsBody, /^# tokount\n\n> /);
-  assert.match(llmsBody, /npx tokount --handle yourname/);
+  assert.match(llmsBody, /`npx tokount`/);
   assert.match(llmsBody, /https:\/\/mycx\.dev\/tokount\/index\.md/);
   assert.match(llmsBody, /https:\/\/www\.npmjs\.com\/package\/tokount/);
   assert.match(llmsBody, /Your prompts, responses, code, transcripts, file paths and project names never leave/);

@@ -39,7 +39,7 @@ const agent = matching(value => AGENTS.includes(value), 'unknown');
 const name = optional((value, path, problems) => {
   if (typeof value === 'string' && NAME.test(value)) return value;
   problems.push(path);
-  return String(value).replace(NOT_NAME, '').slice(0, 200) || 'unknown';
+  return (typeof value === 'string' && value.replace(NOT_NAME, '').slice(0, 200)) || 'unknown';
 });
 const list = (read, max, exact = false) => optional((value, path, problems) => {
   if (!Array.isArray(value) || value.length > max || (exact && value.length !== max)) problems.push(path);
@@ -47,7 +47,8 @@ const list = (read, max, exact = false) => optional((value, path, problems) => {
   while (exact && items.length < max) items.push(read(0, path, []));
   return items;
 });
-const object = fields => optional((value, path, problems) => {
+/** `required` fields must be there: a missing one is a problem, and reads as its fallback. */
+const object = (fields, required = []) => optional((value, path, problems) => {
   const known = value !== null && typeof value === 'object' && !Array.isArray(value);
   if (!known) problems.push(path);
   const out = {};
@@ -56,6 +57,7 @@ const object = fields => optional((value, path, problems) => {
     const item = fields[key](value[key], path ? `${path}.${key}` : key, problems);
     if (item !== undefined) out[key] = item;
   }
+  for (const key of required) if (out[key] === undefined) out[key] = fields[key](null, path ? `${path}.${key}` : key, problems);
   return out;
 });
 const perAgent = read => Object.fromEntries(AGENTS.map(key => [key, read]));
@@ -67,13 +69,13 @@ const read = object({
   streak: object({ days: number, from: day, to: day }),
   bigDay: object({ date: day, cost, tokens: number, models: list(name, 500) }),
   bigTokDay: object({ date: day, tokens: number }),
-  agents: list(object({ name: agent, cost, tokens: number, days: number }), 3),
-  models: list(object({ id: name, name, cost, tokens: number, out: number, first: day, last: day, agent, days: number }), 50),
+  agents: list(object({ name: agent, cost, tokens: number, days: number }, ['name', 'tokens', 'days']), 3),
+  models: list(object({ id: name, name, cost, tokens: number, out: number, first: day, last: day, agent, days: number }, ['id', 'name', 'tokens', 'first', 'last']), 50),
   modelCount: number,
-  eras: list(object({ id: name, name, from: month, to: month }), 600),
-  months: list(object({ month, ...perAgent(cost) }), 600),
-  monthOut: list(object({ month, out: number, pricedOut: number, cost, days: number }), 600),
-  sessMonths: list(object({ month, n: number, out: number }), 600),
+  eras: list(object({ id: name, name, from: month, to: month }, ['name', 'from', 'to']), 600),
+  months: list(object({ month, ...perAgent(cost) }, ['month']), 600),
+  monthOut: list(object({ month, out: number, pricedOut: number, cost, days: number }, ['month', 'out']), 600),
+  sessMonths: list(object({ month, n: number, out: number }, ['month', 'n', 'out']), 600),
   sessionsByAgent: object(perAgent(number)), sessionsAll: number, today: day,
   weekday: list(number, 7, true), heat: list(list(number, 24, true), 7, true), byHour: list(number, 24, true),
   peakHour: hour, night: number, morning: number,
