@@ -1,7 +1,9 @@
 import test from 'node:test';
+import vm from 'node:vm';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { createApp } from '../src/app.mjs';
+import { createApp, safeJson } from '../src/app.mjs';
 import { readSummary } from '../src/summary.mjs';
 
 function memoryStore() {
@@ -146,4 +148,106 @@ test('pages run only their own script', async t => {
     assert.doesNotMatch(html, / on(?:load|click|error)=/, `${path}: no inline handlers`);
   }
   assert.match((await fetch(`${base}/tokount/ada`)).headers.get('content-security-policy'), /; sandbox allow-scripts /);
+});
+
+async function serve(t, stories = {}) {
+  const store = memoryStore();
+  for (const [handle, story] of Object.entries(stories)) store.values.set(handle, { summary: story, expiresAt: '2999-01-01T00:00:00Z', updatedAt: 'x' });
+  const app = await createApp({ store });
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise((resolve, reject) => { server.once('listening', resolve); server.once('error', reject); });
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  return { store, base: `http://127.0.0.1:${server.address().port}` };
+}
+const post = (base, body, headers = {}) => fetch(`${base}/api/tokount`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body });
+const scriptOf = html => html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const dataOf = html => html.match(/<script type="application\/json" id="data">([\s\S]*?)<\/script>/)[1];
+/** The slides a story's own script builds from `data`, without a browser. */
+function slides(script, data) {
+  const context = { document: { getElementById: () => ({ textContent: JSON.stringify(data) }) } };
+  vm.runInNewContext(`${script.split('/* ---------- render ---------- */')[0]};globalThis.slides = S.map(slide => (slide.ghost ?? '') + slide.html).join('');`, context);
+  return context.slides;
+}
+
+test('a request that cannot be a publish gets a plain refusal, never a server error', async t => {
+  const { base, store } = await serve(t);
+  const events = [];
+  const originalLog = console.log;
+  console.log = value => events.push(String(value));
+  t.after(() => { console.log = originalLog; });
+  const odd = [{ toString: 1 }, { toString: null, valueOf: null }, ['x'], 7, true, null];
+  for (const value of odd) {
+    assert.equal((await post(base, JSON.stringify({ handle: value, summary: full('ada') }))).status, 400, `handle ${JSON.stringify(value)}`);
+    assert.equal((await post(base, JSON.stringify({ handle: 'ada', summary: value }))).status, 400, `summary ${JSON.stringify(value)}`);
+    for (const change of [s => { s.models[0].name = value; }, s => { s.models[0] = value; }, s => { s.eras = value; }, s => { s.bigDay.models = [value]; }, s => { s.first = value; }, s => { s.totals = value; }, s => { s.heat = [value]; }, s => { s.months = [value]; }]) {
+      const body = full('ada'); change(body);
+      assert.equal((await post(base, JSON.stringify({ handle: 'ada', summary: body }))).status, 400, `${change} ${JSON.stringify(value)}`);
+    }
+  }
+  for (const body of ['null', '[]', '7', '"x"', '']) assert.equal((await post(base, body)).status, 400, body);
+  assert.equal((await post(base, JSON.stringify({ handle: 'ada', summary: { note: 'x'.repeat(200_000) } }))).status, 413);
+  assert.equal((await post(base, '{}', { 'content-encoding': 'nope' })).status, 415);
+  assert.equal((await post(base, '{}', { 'content-type': 'application/json; charset=nope' })).status, 415);
+  assert.equal(store.values.size, 0);
+  store.values.set('eve', { summary: full('eve'), claimHash: 'a'.repeat(64) });
+  for (const claimToken of odd) assert.equal((await post(base, JSON.stringify({ handle: 'eve', summary: full('eve'), claimToken }))).status, 409, JSON.stringify(claimToken));
+  assert.equal(events.some(line => line.includes('service.error')), false);
+});
+
+test('a publish stores only the fields a story has', async t => {
+  const { base, store } = await serve(t);
+  assert.equal((await post(base, JSON.stringify({ handle: 'ada', summary: { ...full('ada'), note: '<b>', totals: { ...full('ada').totals, note: 1 } } }))).status, 200);
+  assert.deepEqual(store.values.get('ada').summary, full('ada'));
+});
+
+test('stored text goes into the data block as is: no replacement patterns, no markup', async t => {
+  const names = ["$'", '$`', '$&', '$$', '$1', '</script>', '<!--', '__DATA__'];
+  const stories = Object.fromEntries(names.map((name, i) => [`s${i}`, { ...full(`s${i}`, name, name), generated: name }]));
+  const { base } = await serve(t, { plain: full('plain'), ...stories });
+  const script = scriptOf(await (await fetch(`${base}/tokount/plain`)).text());
+  for (const [i, name] of names.entries()) {
+    const html = await (await fetch(`${base}/tokount/s${i}`)).text();
+    assert.equal(scriptOf(html), script, `${name}: the page's script is unchanged`);
+    assert.equal(JSON.parse(dataOf(html)).handle, `s${i}`, name);
+    assert.doesNotMatch(dataOf(html), /[<>$]/, name);
+  }
+  const source = readFileSync(new URL('../src/app.mjs', import.meta.url), 'utf8');
+  assert.match(source, /\.replace\('"__DATA__"', \(\) => safeJson\(/, 'inserted through a function, so $ has no meaning');
+  assert.match(source, /\.replace\('<title>tokount<\/title>', \(\) => storyHead\(/);
+});
+
+test('a story runs apart from the site: its sandbox never shares the origin', async t => {
+  const { base } = await serve(t, { ada: full('ada') });
+  const policy = (await fetch(`${base}/tokount/ada`)).headers.get('content-security-policy');
+  assert.equal(policy.match(/sandbox ([^;]*)/)[1], 'allow-scripts allow-downloads allow-popups allow-popups-to-escape-sandbox');
+  assert.match(policy, /default-src 'none'/);
+  assert.match(policy, /base-uri 'none'; form-action 'none'/);
+});
+
+test('the story escapes every name itself, whatever data it is given', async t => {
+  const { base } = await serve(t, { ada: full('ada') });
+  const script = scriptOf(await (await fetch(`${base}/tokount/ada`)).text());
+  const mark = '<mark a="b">\'&';
+  const data = full('ada', mark, mark);
+  data.handle = mark; data.generated = mark; data.agents[0].name = mark; data.months = [{ month: '2026-11', [mark]: 1 }];
+  const html = slides(script, data);
+  assert.doesNotMatch(html, /<mark|a="b"/);
+  assert.ok(html.split('&#60;mark').length > 8, 'the names are there, escaped');
+});
+
+test('a story without Claude Code history has no broken numbers', async t => {
+  const { base } = await serve(t, { ada: full('ada') });
+  const script = scriptOf(await (await fetch(`${base}/tokount/ada`)).text());
+  const data = full('ada', 'gpt-5.1-codex', 'GPT-5.1 Codex');
+  data.agents[0].name = 'codex'; data.models[0].agent = 'codex'; data.months = [{ month: '2026-11', codex: 1 }]; data.sessionsByAgent = { codex: 1 };
+  const html = slides(script, data);
+  assert.match(html, /100% Codex\./);
+  assert.match(html, /Not priced/);
+  assert.deepEqual(html.replace(/ style="[^"]*"/g, '').match(/.{0,60}(?:NaN|undefined|Infinity|\$0\b).{0,30}/g), null);
+});
+
+test('data written into a page cannot end its own block', () => {
+  const value = { name: '</script><!--' };
+  assert.doesNotMatch(safeJson(value), /[<>]/);
+  assert.deepEqual(JSON.parse(safeJson(value)), value);
 });
