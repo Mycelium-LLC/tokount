@@ -73,7 +73,7 @@ test('machine-readable landing routes share the landing content and correct craw
   assert.match(llms.headers.get('content-type'), /^text\/plain/);
   const llmsBody = await llms.text();
   assert.match(llmsBody, /^# tokount\n\n> /);
-  assert.match(llmsBody, /`npx tokount`/);
+  assert.match(llmsBody, /npx tokount --handle yourname/);
   assert.match(llmsBody, /https:\/\/mycx\.dev\/tokount\/index\.md/);
   assert.match(llmsBody, /https:\/\/www\.npmjs\.com\/package\/tokount/);
   assert.match(llmsBody, /Your prompts, responses, code, transcripts, file paths and project names never leave/);

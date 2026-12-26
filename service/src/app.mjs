@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { emitOps } from './ops.mjs';
 import { landingSvg, png, short, storySvg } from './og.mjs';
+import { readSummary } from './summary.mjs';
 import { landingMarkdown, llmsFullText, llmsText, notFoundHtml, renderLanding } from './public-content.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -19,6 +20,12 @@ const RESERVED = new Set([...Object.keys(ICONS), 'brand.svg', 'og.png', 'version
 const EXAMPLE_HANDLE = 'nikotsy';
 const hash = token => crypto.createHash('sha256').update(token).digest('hex');
 const safeJson = value => JSON.stringify(value).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e');
+/** The Content-Security-Policy source for each inline script of a page; data blocks aren't scripts. */
+const scriptHashes = page => [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(([, code]) => `'sha256-${crypto.createHash('sha256').update(code).digest('base64')}'`);
+/** Pages run only their own inline script, and load nothing but the two font hosts and this site. */
+const policy = (scripts = [], extra = '') => `default-src 'none'; script-src ${scripts.join(' ') || "'none'"}; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; manifest-src 'self'; frame-src 'self'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'${extra}`;
+/** A story runs apart from the rest of mycx.dev: it can't read the site's cookies, storage or pages. */
+const STORY_SANDBOX = '; sandbox allow-scripts allow-downloads allow-popups allow-popups-to-escape-sandbox';
 const attr = value => String(value).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]);
 const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
 export const VERSION = pkg.version;
@@ -31,7 +38,8 @@ function validateSummary(summary, handle) {
   if (!summary || summary.schemaVersion !== 1 || summary.handle !== handle) return 'summary does not match this handle';
   if (!summary.totals || !Number.isFinite(summary.totals.totalTokens) || !Array.isArray(summary.models)) return 'summary is incomplete';
   if (Buffer.byteLength(JSON.stringify(summary)) > 100_000) return 'summary is too large';
-  return null;
+  const { problems } = readSummary(summary);
+  return problems.length ? `summary has a value this page can't show (${problems[0]})` : null;
 }
 
 /** CLI run telemetry: approved runtime metadata and reader counts. Anything else in the body is dropped, never logged. */
@@ -88,12 +96,15 @@ export async function createApp({ store, now = () => Date.now() }) {
     white: `data:image/svg+xml;base64,${white.toString('base64')}`,
     black: `data:image/svg+xml;base64,${black.toString('base64')}`
   };
+  const page = template.replaceAll('__LOCKUP_WHITE__', lockups.white).replaceAll('__LOCKUP_BLACK__', lockups.black);
+  const landingPolicy = policy(scriptHashes(landing));
+  const storyPolicy = policy(scriptHashes(page), STORY_SANDBOX);
   let landingImage = null;
   const storyImages = new Map();
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', true);
-  app.use((req, res, next) => { req.eventId = crypto.randomUUID(); res.set('x-request-id', req.eventId); next(); });
+  app.use((req, res, next) => { req.eventId = crypto.randomUUID(); res.set({ 'x-request-id': req.eventId, 'x-content-type-options': 'nosniff', 'content-security-policy': policy() }); next(); });
   app.use(express.json({ limit: '128kb' }));
 
   const health = (_req, res) => res.json({ ok: true, app: 'tokount', version: VERSION, commit: COMMIT });
@@ -108,7 +119,7 @@ export async function createApp({ store, now = () => Date.now() }) {
     const queryAt = req.originalUrl.indexOf('?');
     res.redirect(301, `/tokount/${queryAt === -1 ? '' : req.originalUrl.slice(queryAt)}`);
   });
-  app.get('/tokount/', (req, res) => { logEvent('landing.view', { eventId: req.eventId }); res.type('html').set('cache-control', 'public, max-age=300').send(landing); });
+  app.get('/tokount/', (req, res) => { logEvent('landing.view', { eventId: req.eventId }); res.type('html').set({ 'cache-control': 'public, max-age=300', 'content-security-policy': landingPolicy }).send(landing); });
   app.get('/tokount/index.md', (_req, res) => res.type('text/markdown').set({ 'x-robots-tag': 'noindex', 'cache-control': 'public, max-age=300' }).send(landingMarkdown()));
   app.get('/tokount/llms.txt', (_req, res) => res.type('text/plain').set('cache-control', 'public, max-age=300').send(llmsText()));
   app.get('/tokount/llms-full.txt', (_req, res) => res.type('text/plain').set('cache-control', 'public, max-age=300').send(llmsFullText()));
@@ -142,7 +153,7 @@ export async function createApp({ store, now = () => Date.now() }) {
     }
     const expiresAt = new Date(now() + 30 * DAY).toISOString();
     await store.set(handle, {
-      summary: req.body.summary,
+      summary: readSummary(req.body.summary).summary,
       claimHash: current?.claimHash || hash(claimToken),
       createdAt: current?.createdAt || new Date(now()).toISOString(),
       updatedAt: new Date(now()).toISOString(),
@@ -162,7 +173,7 @@ export async function createApp({ store, now = () => Date.now() }) {
       logEvent('story.missing', { eventId: req.eventId, handleKey: handleKey(handle) });
       // A handle nobody has published yet: still a 404 (noindex), but the landing with "@handle has no tokount yet. Make it yours below.", as in 0.1.1.
       const missing = `<p class="missing" id="missing">@${attr(handle)} has no tokount yet. Make it yours below.</p>`;
-      res.status(404).type('html').send(landing.replace('<meta name="robots" content="index, follow">', '<meta name="robots" content="noindex">').replace('<p class="missing" id="missing" hidden></p>', missing));
+      res.status(404).type('html').set('content-security-policy', landingPolicy).send(landing.replace('<meta name="robots" content="index, follow">', '<meta name="robots" content="noindex">').replace('<p class="missing" id="missing" hidden></p>', () => missing));
       return null;
     }
     if (handle !== EXAMPLE_HANDLE && Date.parse(doc.expiresAt) <= now()) {
@@ -170,7 +181,8 @@ export async function createApp({ store, now = () => Date.now() }) {
       res.status(410).type('html').send(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><title>@${handle} · tokount expired</title><style>body{margin:0;background:#0b0b0f;color:#f6f1e7;font:700 clamp(24px,6vw,72px) system-ui;display:grid;min-height:100vh;place-items:center;padding:8vw}a{color:#d4ff3a}</style><main>@${handle}’s tokount expired.<br><a href="/tokount/">Make your own →</a></main></html>`);
       return null;
     }
-    return { handle, doc };
+    // Shown from a clean copy, so a story stored before a rule existed still opens.
+    return { handle, doc: { ...doc, summary: { ...readSummary(doc.summary).summary, handle } } };
   }
 
   app.get('/tokount/:handle/og.png', async (req, res) => {
@@ -189,13 +201,11 @@ export async function createApp({ store, now = () => Date.now() }) {
   app.get('/tokount/:handle', async (req, res) => {
     const story = await liveStory(req, res);
     if (!story) return;
-    const html = template
-      .replace('<title>tokount</title>', storyHead(story.handle, story.doc.summary))
-      .replace('/*__DATA__*/null', safeJson(story.doc.summary))
-      .replaceAll('__LOCKUP_WHITE__', lockups.white)
-      .replaceAll('__LOCKUP_BLACK__', lockups.black);
+    const html = page
+      .replace('<title>tokount</title>', () => storyHead(story.handle, story.doc.summary))
+      .replace('"__DATA__"', () => safeJson(story.doc.summary));
     logEvent('story.view', { eventId: req.eventId, handleKey: handleKey(story.handle) });
-    res.type('html').set('cache-control', 'public, max-age=300').send(html);
+    res.type('html').set({ 'cache-control': 'public, max-age=300', 'content-security-policy': storyPolicy }).send(html);
   });
 
   app.use('/tokount', (_req, res) => res.status(404).type('html').send(notFoundHtml()));

@@ -158,12 +158,14 @@ button,input{font:inherit;color:inherit}
 <button class="tap next" id="next" aria-label="Next slide"></button>
 <div class="hint chrome" id="hint">tap or press &rarr;</div>
 
+<script type="application/json" id="data">"__DATA__"</script>
 <script>
-const D=/*__DATA__*/null;
+const D=JSON.parse(document.getElementById('data').textContent);
 const WORD='tokount'; // the one place the name lives
 // Mycelium lockups, from the brand book (mycelium-personality public/brand), injected by build.py
 const LOCKUP={white:'__LOCKUP_WHITE__',black:'__LOCKUP_BLACK__'};
-const H=D.handle||'you';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const H=esc(D.handle||'you'); // a handle is only letters, numbers, dots, dashes and underscores
 
 /* ---------- helpers ---------- */
 const $=(s,r=document)=>r.querySelector(s);
@@ -175,7 +177,7 @@ function short(n){
   return String(Math.round(n));
 }
 const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-const day=iso=>{const [y,m,d]=iso.split('-').map(Number);return `${MONTHS[m-1]} ${d}, ${y}`};
+const day=iso=>{const [y,m,d]=iso.split('-').map(Number);return `${MONTHS[m-1]} ${+d}, ${+y}`};
 const mon=ym=>{const [y,m]=ym.split('-').map(Number);return `${MONTHS[m-1]} ’${String(y).slice(2)}`};
 const WD=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const WDL=['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
@@ -201,7 +203,6 @@ const T=D.totals;
 const UNPRICED=(D.pricing&&D.pricing.unpricedModels)||[];
 const PRICED=T.totalCost>0;
 const costText=PRICED?(T.totalCost<1?'<$1':fmtUSD(T.totalCost)):'Not priced';
-const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const WAR_AND_PEACE=587287; // words
 const books=D.words/WAR_AND_PEACE;
 const topAgent=D.agents.find(a=>a.name==='claude')||D.agents[0];
@@ -252,7 +253,7 @@ S.push({p:'lime',ghost:active,html:`
     <div class="kicker" data-r>It started on ${day(D.first)}</div>
     <div class="big" data-r style="--d:1">${H} showed up on</div>
     <div class="huge" data-r style="--d:2"><span data-count="${active}">0</span> days</div>
-    <p class="say" data-r style="--d:3">out of ${span}. That's <b>${pct(active/span)}</b> of the calendar with an agent open. The very first one was <b>${firstAgent[0].toUpperCase()+firstAgent.slice(1)}</b>.</p>
+    <p class="say" data-r style="--d:3">out of ${span}. That's <b>${pct(active/span)}</b> of the calendar with an agent open. The very first one was <b>${esc(firstAgent[0].toUpperCase()+firstAgent.slice(1))}</b>.</p>
   </div>`});
 
 /* 3. tokens */
@@ -290,7 +291,7 @@ S.push({p:'cream',html:`
         if(prev){const [py,pm]=prev.split('-').map(Number),[y,m]=e.from.split('-').map(Number);
           if((y*12+m)-(py*12+pm)>1){ const gs=py*12+pm, ge=y*12+m-2, ym=n=>`${Math.floor((n-1)/12)}-${String((n-1)%12+1).padStart(2,'0')}`;
           out+=`<div class="era gap"><div class="when">${mon(ym(gs+1))}${ge>gs+1?' → '+mon(ym(ge+1)):''}</div><div class="who">The quiet months</div></div>`;}}
-        out+=`<div class="era ${i===D.eras.length-1?'now':''}"><div class="when">${mon(e.from)}${e.to!==e.from?' → '+mon(e.to):''}</div><div class="who">${e.name}</div></div>`;
+        out+=`<div class="era ${i===D.eras.length-1?'now':''}"><div class="when">${mon(e.from)}${e.to!==e.from?' → '+mon(e.to):''}</div><div class="who">${esc(e.name)}</div></div>`;
         prev=e.to;
       });return out})()}</div>
     <p class="fine" data-r style="--d:3">An era is a run of months where one model carried the most tokens.</p>
@@ -301,10 +302,10 @@ S.push({p:'lime',ghost:'#1',html:`
   <div class="inner">
     <div class="kicker" data-r>${H}’s top model</div>
     <ol class="rank">${D.models.slice(0,6).map((m,i)=>`
-      <li data-r style="--d:${i+1}"><span class="i">${i+1}</span><span class="nm">${m.name}</span><span class="v">${short(m.tokens)} tokens</span>
+      <li data-r style="--d:${i+1}"><span class="i">${i+1}</span><span class="nm">${esc(m.name)}</span><span class="v">${short(m.tokens)} tokens</span>
       <span class="bar"><span style="--w:${(m.tokens/D.models[0].tokens).toFixed(3)};--d:${i+1}"></span></span></li>`).join('')}
     </ol>
-    <p class="say" data-r style="--d:7"><b>${topModel.name}</b> carried ${pct(topModel.tokens/T.totalTokens)} of every token, from ${day(topModel.first)} to ${day(topModel.last)}.</p>
+    <p class="say" data-r style="--d:7"><b>${esc(topModel.name)}</b> carried ${pct(topModel.tokens/T.totalTokens)} of every token, from ${day(topModel.first)} to ${day(topModel.last)}.</p>
   </div>`});
 
 /* 7. agents */
@@ -312,9 +313,9 @@ const AG={claude:'#ff8a3d',codex:'#d4ff3a',gemini:'#7aa2ff'};
 S.push({p:'ink',html:`
   <div class="inner">
     <div class="kicker" data-r>${H}’s agents</div>
-    <div class="big" data-r style="--d:1">${pct(topAgent.tokens/totalAgentTokens)} ${({claude:'Claude Code',codex:'Codex',gemini:'Gemini'})[topAgent.name]||topAgent.name}.</div>
+    <div class="big" data-r style="--d:1">${pct(topAgent.tokens/totalAgentTokens)} ${({claude:'Claude Code',codex:'Codex',gemini:'Gemini'})[topAgent.name]||esc(topAgent.name)}.</div>
     <div class="split" data-r style="--d:2">${D.agents.map(a=>`<div style="flex:${Math.max(a.tokens/totalAgentTokens,.035)};background:${AG[a.name]||'#fff'};color:#0b0b0f">${pct(a.tokens/totalAgentTokens)}</div>`).join('')}</div>
-    <div class="legend" data-r style="--d:3">${D.agents.map(a=>`<div><b style="color:${AG[a.name]}">${a.name[0].toUpperCase()+a.name.slice(1)}</b>${short(a.tokens)} tokens<br>${a.days} days · ${fmtInt((D.sessionsByAgent||{})[a.name]||0)} sessions</div>`).join('')}</div>
+    <div class="legend" data-r style="--d:3">${D.agents.map(a=>`<div><b style="color:${AG[a.name]}">${esc(a.name[0].toUpperCase()+a.name.slice(1))}</b>${short(a.tokens)} tokens<br>${fmtInt(a.days)} days · ${fmtInt((D.sessionsByAgent||{})[a.name]||0)} sessions</div>`).join('')}</div>
   </div>`});
 
 /* 8. the month curve, by output (the work written), with the running month marked */
@@ -374,7 +375,7 @@ if(sm.length>=2&&smNow.month!==smPeak.month) S.push({p:'pink',html:`
   </div>`});
 
 /* 9. biggest day */
-S.push({p:'sun',ghost:D.bigDay.date.slice(8),html:`
+S.push({p:'sun',ghost:esc(D.bigDay.date.slice(8)),html:`
   <div class="inner">
     <div class="kicker" data-r>${H}’s biggest day</div>
     <div class="big" data-r style="--d:1">${day(D.bigDay.date)}</div>
@@ -382,14 +383,14 @@ S.push({p:'sun',ghost:D.bigDay.date.slice(8),html:`
       <div class="stat"><div class="n"><span data-count="${D.bigDay.tokens}" data-fmt="short">0</span></div><div class="l">tokens</div></div>
       <div class="stat"><div class="n">${D.bigDay.models.length}</div><div class="l">models at once</div></div>
     </div>
-    <p class="say" data-r style="--d:3">${D.bigDay.models.join(', ')}, all in the same day. Whatever happened on ${WDL[(new Date(D.bigDay.date+'T12:00:00').getDay()+6)%7]}, it was a lot.</p>
+    <p class="say" data-r style="--d:3">${D.bigDay.models.map(esc).join(', ')}, all in the same day. Whatever happened on ${WDL[(new Date(D.bigDay.date+'T12:00:00').getDay()+6)%7]}, it was a lot.</p>
   </div>`});
 
 /* 10. streak */
-S.push({p:'teal',ghost:D.streak.days,html:`
+S.push({p:'teal',ghost:+D.streak.days,html:`
   <div class="inner">
     <div class="kicker" data-r>Longest streak</div>
-    <div class="huge" data-r style="--d:1"><span data-count="${D.streak.days}">0</span> days</div>
+    <div class="huge" data-r style="--d:1"><span data-count="${+D.streak.days}">0</span> days</div>
     <div class="mid" data-r style="--d:2">in a row, without missing one.</div>
     <p class="say" data-r style="--d:3">${day(D.streak.from)} to ${day(D.streak.to)}. Weekends included.</p>
   </div>`});
@@ -429,7 +430,7 @@ S.push({p:'ink',html:`
         <button class="btn" id="save"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Save Story Card</button>
         <button class="btn ghosty" id="replay">Replay Story</button>
       </div>
-      <p class="fine" data-r style="--d:4">1080 × 1920, ready for a story. tokount by Mycelium, built ${D.generated.replace('T',' ').slice(0,16)} from local history.</p>
+      <p class="fine" data-r style="--d:4">1080 × 1920, ready for a story. tokount by Mycelium, built ${esc(D.generated.replace('T',' ').slice(0,16))} from local history.</p>
     </div>
     <img class="preview" id="preview" data-r style="--d:2" alt="${H}’s story card">
   </div>`,
