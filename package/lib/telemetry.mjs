@@ -1,7 +1,7 @@
 import { VERSION } from './version.mjs';
 
 /**
- * Default-on run telemetry, sent once per publish or doctor run (never a dry run) through the tokount service, which logs it for
+ * Default-on run telemetry, sent once per publish or doctor run (never a preview or a dry run) through the tokount service, which logs it for
  * HQ Ops. It holds the CLI version, OS, architecture, Node major, command, duration, an
  * error code when present, and each adapter's name, schema, history-found status and counts.
  * Never a path, handle, model, prompt, response or token count. Off with

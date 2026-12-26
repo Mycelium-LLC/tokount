@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { chooseName, choosePublish, cleanHandle, HANDLE, HANDLE_RULE, terminal } from '../lib/ask.mjs';
 import { collectHistory } from '../lib/collectors/index.mjs';
 import { zstdSupported } from '../lib/collectors/shared.mjs';
 import { pricesGenerated } from '../lib/prices.mjs';
@@ -12,19 +13,24 @@ import { COMMIT, VERSION } from '../lib/version.mjs';
 
 const API = process.env.TOKOUNT_API || 'https://mycx.dev/api/tokount';
 const SITE = process.env.TOKOUNT_SITE || 'https://mycx.dev/tokount';
-const HANDLE = /^[a-z0-9](?:[a-z0-9._-]{0,37}[a-z0-9])?$/;
 const configDir = join(homedir(), '.config', 'tokount');
 const configFile = join(configDir, 'credentials.json');
 const started = Date.now();
 const fmt = new Intl.NumberFormat('en-US');
 const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
-const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 });
+/** Nothing with a price is "not priced"; a few cents are "<$1". Neither may read as $0. */
+const usd = value => (value === null ? 'not priced' : value > 0 && value < 1 ? '<$1' : dollars.format(value));
+const days = count => `${fmt.format(count)} day${count === 1 ? '' : 's'}`;
 
 const HELP = `
   tokount ${VERSION}: your Claude Code, Codex and Gemini history as a story page.
 
-  npx tokount --handle <name>       read your history here, publish the story for 30 days
-  npx tokount --dry-run             read and print the summary, publish nothing
+  npx tokount                       read your history here and show your numbers, then ask
+                                    whether to publish them; without a yes, nothing is sent
+  npx tokount --handle <name>       publish the story at mycx.dev/tokount/<name> for 30 days,
+                                    without asking
+  npx tokount --dry-run             show your numbers, never ask, publish nothing
   npx tokount --json                print the exact summary that would be sent, publish nothing
   npx tokount doctor                what each history reader found (counts only)
   npx tokount --version
@@ -34,9 +40,9 @@ const HELP = `
   Your handle is yours: a token saved in ~/.config/tokount protects it.
 
   A publish and doctor send anonymous run counts (version, OS, how many records each
-  reader accepted, an error code) to keep the readers working. --dry-run, --json,
-  --version and --help send nothing. Turn the counts off with TOKOUNT_TELEMETRY=0
-  or DO_NOT_TRACK=1.
+  reader accepted, an error code) to keep the readers working. Everything else sends
+  nothing, plain \`npx tokount\` included unless you say yes. Turn the counts off with
+  TOKOUNT_TELEMETRY=0 or DO_NOT_TRACK=1.
 `;
 
 /** A failure the user can act on, with a stable code for telemetry. */
@@ -44,14 +50,15 @@ class TokountError extends Error {
   constructor(code, message) { super(message); this.code = code; }
 }
 
-let command = 'publish';
+let command = 'preview';
 let reports = [];
+let waited = 0; // time spent at a question, kept out of the reported duration
 
-/** Only a publish and doctor report counts. A dry run, --json, --version and --help send nothing at all. */
+/** Only a publish and doctor report counts. A preview, a dry run, --json, --version and --help send nothing at all. */
 const REPORTED = new Set(['publish', 'doctor']);
 
 async function finish(error) {
-  if (REPORTED.has(command) && error?.code !== 'E_USAGE') await sendTelemetry(API, telemetryPayload({ command, durationMs: Date.now() - started, error: error?.code || (error ? 'E_UNEXPECTED' : null), reports }));
+  if (REPORTED.has(command) && error?.code !== 'E_USAGE') await sendTelemetry(API, telemetryPayload({ command, durationMs: Date.now() - started - waited, error: error?.code || (error ? 'E_UNEXPECTED' : null), reports }));
   if (error) {
     console.error(`\n  tokount: ${error instanceof TokountError ? error.message : `something went wrong (${error.message || error}).`}`);
     if (error.code !== 'E_USAGE') console.error(`  code ${error.code || 'E_UNEXPECTED'} · tokount ${VERSION} · run \`npx tokount doctor\` for details\n`);
@@ -60,6 +67,7 @@ async function finish(error) {
 }
 
 function parse(argv) {
+  if (argv.length === 1 && argv[0] === '-h') return { values: { help: true }, positionals: [] };
   try {
     return parseArgs({
       args: argv,
@@ -79,12 +87,13 @@ function parse(argv) {
 }
 
 function printSummary(summary, history) {
-  console.log(`\n  ${summary.first} → ${summary.last} · ${fmt.format(summary.activeDays)} active days · ${Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'}`);
-  console.log(`  ${compact.format(summary.totals.totalTokens)} tokens · ${usd.format(summary.totals.totalCost)} at list prices\n`);
-  for (const agent of summary.agents) console.log(`  ${agent.name.padEnd(8)} ${compact.format(agent.tokens).padStart(8)} tokens  ${usd.format(agent.cost).padStart(9)}  ${fmt.format(agent.days)} days`);
+  console.log(`\n  ${summary.first} → ${summary.last} · ${fmt.format(summary.activeDays)} active day${summary.activeDays === 1 ? '' : 's'} · ${Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'}`);
+  console.log(`  ${compact.format(summary.totals.totalTokens)} tokens · ${summary.totals.totalCost === null ? 'not priced' : `${usd(summary.totals.totalCost)} at list prices`}\n`);
+  for (const agent of summary.agents) console.log(`  ${agent.name.padEnd(8)} ${compact.format(agent.tokens).padStart(8)} tokens  ${usd(agent.cost).padStart(10)}  ${days(agent.days)}`);
   console.log(`\n  Top models: ${summary.models.slice(0, 3).map(model => model.name).join(', ')}`);
-  console.log(`  Longest streak: ${summary.streak.days} days · peak hour ${String(summary.peakHour).padStart(2, '0')}:00`);
-  if (summary.pricing.unpricedModels.length) console.log(`  No list price for ${summary.pricing.unpricedModels.join(', ')}: counted at $0.`);
+  console.log(`  Longest streak: ${days(summary.streak.days)} · peak hour ${String(summary.peakHour).padStart(2, '0')}:00`);
+  const { unpricedModels, unpricedTokens } = summary.pricing;
+  if (unpricedModels.length) console.log(`  Not priced: ${unpricedModels.join(', ')}. No known list price, so ${summary.totals.totalCost === null ? 'there is no cost to show' : `the cost leaves out ${compact.format(unpricedTokens)} tokens`}.`);
   const skipped = history.reports.filter(report => report.unreadable);
   if (skipped.length) console.log(`  ${skipped.map(report => `${report.agent}: ${report.unreadable} file(s) unreadable`).join(' · ')}`);
 }
@@ -109,20 +118,22 @@ async function run() {
   if (values.version) { console.log(`tokount ${VERSION} (${COMMIT})`); command = 'version'; return; }
   if (values.help) { console.log(HELP); command = 'help'; return; }
   if (positionals[0] === 'doctor') { command = 'doctor'; return doctor(); }
-  if (positionals.length) throw new TokountError('E_USAGE', `unknown command "${positionals[0]}".\n${HELP}`);
+  if (positionals.length) throw new TokountError('E_USAGE', `unknown command "${positionals[0]}".${HANDLE.test(cleanHandle(positionals[0])) ? ` To publish under that name: npx tokount --handle ${cleanHandle(positionals[0])}` : ''}\n${HELP}`);
 
   const dryRun = Boolean(values['dry-run'] || values.json); // --json prints the summary that would be sent, and sends nothing
-  command = dryRun ? 'dry-run' : 'publish';
-  const handle = String(values.handle || (dryRun ? 'preview' : '')).toLowerCase();
-  if (!HANDLE.test(handle)) throw new TokountError('E_HANDLE', 'pass a handle with --handle: 2–39 letters, numbers, dots, dashes or underscores.');
+  // "yourname" is the placeholder our own instructions used: copied as is, it isn't a choice of name.
+  let handle = cleanHandle(values.handle) === 'yourname' ? '' : cleanHandle(values.handle);
+  if (values.handle !== undefined && !dryRun) command = 'publish';
+  if (handle && !HANDLE.test(handle)) throw new TokountError('E_HANDLE', `"${values.handle}" can't be a page name: use ${HANDLE_RULE}. For example: npx tokount --handle ada`);
+  if (!handle) command = dryRun ? 'dry-run' : 'preview';
 
   const say = values.json ? () => {} : line => console.log(line);
   say(`\n  tokount ${VERSION} by Mycelium`);
   say('  Reading your Claude Code, Codex and Gemini history here…');
   const history = await collectHistory();
   reports = history.reports;
-  if (!history.events.length) throw new TokountError('E_NO_HISTORY', 'no Claude Code, Codex or Gemini usage history was found on this computer.');
-  const summary = await collectSummary({ handle, history });
+  if (!history.events.length) throw new TokountError('E_NO_HISTORY', 'no Claude Code, Codex or Gemini usage history was found on this computer.\n  It reads what those tools save in ~/.claude, ~/.codex and ~/.gemini. Use one of them here, then run this again.');
+  const summary = await collectSummary({ handle: handle || 'preview', history });
 
   if (values.json) { console.log(JSON.stringify(summary, null, 2)); return; }
   printSummary(summary, history);
@@ -130,6 +141,37 @@ async function run() {
 
   let credentials = {};
   try { credentials = JSON.parse(await readFile(configFile, 'utf8')); } catch {}
+  const site = SITE.replace(/^https?:\/\//, '');
+  const owned = Object.keys(credentials);
+  const asks = !handle && process.stdin.isTTY && process.stdout.isTTY;
+  const ask = async question => { const from = Date.now(); try { return await terminal()(question); } finally { waited += Date.now() - from; } };
+  if (!handle) {
+    if (values.handle) console.log('\n  "yourname" is only the example: put your own name there.');
+    console.log('\n  This stayed on your computer: nothing has been published.');
+    if (asks) {
+      console.log('  Publishing sends totals, dates, model names and patterns, plus anonymous run counts.\n  Never prompts, code, file paths or project names.\n');
+      handle = await choosePublish(ask, { site, owned });
+    }
+    if (!handle) {
+      console.log(`${asks ? '\n  Nothing was published.' : ''}\n  To publish it as a story page later: npx tokount --handle <name>\n`);
+      return;
+    }
+    command = 'publish';
+  }
+  for (;;) {
+    try { return await publish({ ...summary, handle }, credentials); }
+    catch (error) {
+      // At a terminal, a name that is taken or refused is a reason to ask again, not to start over.
+      if (!asks || !['E_TAKEN', 'E_NAME'].includes(error.code)) throw error;
+      console.log(`\n  ${error.message}`);
+      handle = await chooseName(ask, { site, owned });
+      if (!handle) { command = 'preview'; console.log('\n  Nothing was published.\n'); return; }
+    }
+  }
+}
+
+async function publish(summary, credentials) {
+  const { handle } = summary;
   console.log(`\n  Publishing @${handle}…`);
   let response;
   try {
@@ -144,6 +186,7 @@ async function run() {
   }
   const result = await response.json().catch(() => ({}));
   if (response.status === 409) throw new TokountError('E_TAKEN', `@${handle} belongs to someone else. Choose another handle.`);
+  if (response.status === 400 && result.error === 'Invalid handle.') throw new TokountError('E_NAME', `@${handle} is a name mycx.dev keeps for itself. Choose another handle.`);
   if (response.status >= 400 && response.status < 500) throw new TokountError('E_REJECTED', result.error || `mycx.dev refused the summary (${response.status}).`);
   if (!response.ok) throw new TokountError('E_SERVER', `mycx.dev could not publish it (${response.status}${result.requestId ? `, request ${result.requestId}` : ''}). Try again in a minute.`);
 

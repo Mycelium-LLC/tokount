@@ -19,7 +19,8 @@ export const short = n => {
   }
   return String(Math.round(n));
 };
-const usd = n => (n >= 1000 ? `$${short(n)}` : `$${Math.round(n)}`);
+/** No cost means no model had a known price: say so, never $0. */
+const usd = n => !(n > 0) ? 'Not priced' : n < 1 ? '<$1' : (n >= 1000 ? `$${short(n)}` : `$${Math.round(n)}`);
 /** The largest size, up to `size`, at which `text` fits `max` pixels (an average glyph is ~`ratio` em). */
 const fit = (text, max, size, ratio = 0.56) => Math.min(size, Math.floor(max / Math.max(1, String(text).length * ratio)));
 
@@ -48,7 +49,7 @@ export function storySvg(handle, summary) {
   <text x="64" y="384" font-family="${D}" font-weight="800" font-size="124" fill="${C.lime}">tokount.</text>
   <rect x="48" y="430" width="1104" height="160" rx="36" fill="${C.ink}"/>
   ${stat(96, 512, tokens, 'tokens', C.lime)}
-  ${stat(370, 512, usd(summary.totals?.totalCost || 0), 'at list price')}
+  ${stat(370, 512, usd(summary.totals?.totalCost), 'at list price')}
   ${stat(620, 512, summary.models?.[0]?.name || '—', 'top model')}
   ${stat(930, 512, `${summary.streak?.days || 0} days`, 'longest streak')}`, tokens);
 }
@@ -61,7 +62,7 @@ export function landingSvg() {
   <text x="72" y="372" font-family="${D}" font-weight="800" font-size="40" fill="${C.cream}">Claude Code, Codex and Gemini history, as a story.</text>
   <rect x="48" y="440" width="1104" height="130" rx="65" fill="${C.ink}"/>
   <text x="104" y="522" font-family="${M}" font-weight="700" font-size="42" fill="${C.lime}">$</text>
-  <text x="150" y="522" font-family="${M}" font-weight="700" font-size="42" fill="${C.cream}">npx tokount --handle yourname</text>`, '');
+  <text x="150" y="522" font-family="${M}" font-weight="700" font-size="42" fill="${C.cream}">npx tokount</text>`, '');
 }
 
 export function png(svg) {

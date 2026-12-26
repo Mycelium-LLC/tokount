@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.mjs';
+import { storySvg } from '../src/og.mjs';
 import { LANDING_DATE_PUBLISHED, landingContent } from '../src/public-content.mjs';
 
 const memory = () => { const values = new Map(); return { async get(k) { return values.get(k) || null; }, async set(k, v) { values.set(k, v); } }; };
@@ -72,7 +73,7 @@ test('machine-readable landing routes share the landing content and correct craw
   assert.match(llms.headers.get('content-type'), /^text\/plain/);
   const llmsBody = await llms.text();
   assert.match(llmsBody, /^# tokount\n\n> /);
-  assert.match(llmsBody, /npx tokount --handle yourname/);
+  assert.match(llmsBody, /`npx tokount`/);
   assert.match(llmsBody, /https:\/\/mycx\.dev\/tokount\/index\.md/);
   assert.match(llmsBody, /https:\/\/www\.npmjs\.com\/package\/tokount/);
   assert.match(llmsBody, /Your prompts, responses, code, transcripts, file paths and project names never leave/);
@@ -88,6 +89,14 @@ test('machine-readable landing routes share the landing content and correct craw
   assert.match(fullBody, /Button states: Copy Command; Command Copied\./);
   assert.doesNotMatch(fullBody, /\n---\ntitle:/, 'llms-full.txt has no mid-file YAML front matter');
   assert.match(fullBody, /© 2026 Mycelium LLC/);
+});
+
+test('a story with no known price never carries a $0', () => {
+  const svg = cost => storySvg('ada', { ...summary('ada'), totals: { totalTokens: 5e6, totalCost: cost } });
+  assert.match(svg(null), />Not priced</);
+  assert.match(svg(0), />Not priced</);
+  assert.match(svg(0.4), />&lt;\$1</);
+  assert.match(svg(812), />\$812</);
 });
 
 test('unknown tokount paths return a useful noindex 404 page', async t => {

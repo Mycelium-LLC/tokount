@@ -32,7 +32,7 @@ Most history lines are tool output and file contents with no usage. Lines are sp
 | Codex | 0.00% | 0.01% | 0.00% | 0.00% | 0.00% | −0.06% |
 | Gemini | 0.00% | 0.00% | 0.00% | 0.00% | 0.00% | +0.16% |
 
-Run time: 22–55 s on that history (was about 5 minutes with ccusage). The only unpriced model was `codex-auto-review`, counted at $0.
+Run time: 22–55 s on that history (was about 5 minutes with ccusage). The only unpriced model was `codex-auto-review`, then counted at $0; since 0.2.0 a model with no price is shown as not priced and left out of the cost.
 
 ## When a format changes
 
