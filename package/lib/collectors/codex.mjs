@@ -18,11 +18,13 @@ export const CODEX_SCHEMA = 'codex-rollout-usage-v2';
 
 const usageLine = { any: ['token_usage_record', 'token_count', 'turn_context', 'session_meta'] };
 
-export async function collectCodex(roots) {
+export async function collectCodex(roots, { inventory, inventoryUnreadable = 0 } = {}) {
   const started = Date.now();
   const report = diagnostic('codex', CODEX_SCHEMA);
+  report.unreadable = inventoryUnreadable;
   report.roots = roots.length;
-  const files = await listFiles(roots, name => name.startsWith('rollout-') && (name.endsWith('.jsonl') || name.endsWith('.jsonl.zst')));
+  const found = inventory || await listFiles(roots, name => name.startsWith('rollout-') && (name.endsWith('.jsonl') || name.endsWith('.jsonl.zst')), { metadata: true, report });
+  const files = found.map(file => file.path);
   report.files = files.length;
   report.found = files.length > 0;
   const earliest = new Map();

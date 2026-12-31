@@ -22,6 +22,10 @@ Its report (shown by `tokount doctor`, sent by telemetry) holds counts only: fil
 
 Most history lines are tool output and file contents with no usage. Lines are split on raw bytes and a line is decoded and parsed only when it holds the reader's markers (`"usage"` and `"assistant"` for Claude). Claude's files are read across up to 4 worker threads when the history is over 256 MB.
 
+`tokount --report`, used by the Mac menu, also keeps a privacy-reduced incremental cache. Each source file is represented by a pseudonymous installation-keyed identifier plus size, identity, permission and high-resolution change metadata. Files are opened to verify readability on every refresh but are not reparsed when the inventory is unchanged. Metadata, identity, permission, root-state or inventory changes rebuild that reader completely, preserving the cross-file deduplication rules above. A price-table, schema or timezone change also rebuilds it.
+
+The cache contains pseudonymous source-file identifiers and metadata, reader schema/counts, root state, last-use time, and up to fourteen days of daily token/cost totals. It contains no literal source paths, filenames, models, session or response identifiers, prompts, responses, code or project names. It is written atomically with owner-only permissions. A missing, structurally invalid, corrupt or unwritable cache falls back to a full scan; history read failures remain visible as a partial reader rather than an empty one.
+
 ## Checked against ccusage (Niko's Mac, 2026-11-26)
 
 `npx ccusage@20.0.51 daily --json --by-agent -z Asia/Jerusalem`, compared on every day before 2026-11-26 (the day both ran). History: 13 GB, 3,668 Claude files, 180 Codex files (169 `.zst`), 85 Gemini chats.

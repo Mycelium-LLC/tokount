@@ -8,11 +8,13 @@ import { diagnostic, event, listFiles, readJson, toSessions, validTimestamp } fr
  */
 export const GEMINI_SCHEMA = 'gemini-chat-message-v2';
 
-export async function collectGemini(roots) {
+export async function collectGemini(roots, { inventory, inventoryUnreadable = 0 } = {}) {
   const started = Date.now();
   const report = diagnostic('gemini', GEMINI_SCHEMA);
+  report.unreadable = inventoryUnreadable;
   report.roots = roots.length;
-  const files = await listFiles(roots, (name, path) => name.endsWith('.json') && /[\\/]chats[\\/]/.test(path));
+  const found = inventory || await listFiles(roots, (name, path) => name.endsWith('.json') && /[\\/]chats[\\/]/.test(path), { metadata: true, report });
+  const files = found.map(file => file.path);
   report.files = files.length;
   const events = [];
 

@@ -64,11 +64,12 @@ function inWorker(files) {
   });
 }
 
-export async function collectClaude(roots, { workers } = {}) {
+export async function collectClaude(roots, { workers, inventory, inventoryUnreadable = 0 } = {}) {
   const started = Date.now();
   const report = diagnostic('claude', CLAUDE_SCHEMA);
+  report.unreadable = inventoryUnreadable;
   report.roots = roots.length;
-  const found = await listFiles(roots, name => name.endsWith('.jsonl'), { sizes: true });
+  const found = inventory || await listFiles(roots, name => name.endsWith('.jsonl'), { sizes: true, report });
   const files = found.map(file => file.path);
   report.files = files.length;
   report.found = files.length > 0;

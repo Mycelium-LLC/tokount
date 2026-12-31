@@ -1,5 +1,5 @@
 import { createReadStream } from 'node:fs';
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { open, readdir, readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import * as zlib from 'node:zlib';
 
@@ -13,14 +13,18 @@ export function validTimestamp(value) {
 }
 
 /** Every file under each root that `accept(name, path)` keeps. Missing roots are fine.
- * With `sizes`, each file comes back as { path, size }. */
-export async function listFiles(roots, accept, { sizes = false } = {}) {
+ * The optional diagnostic records nested folders and file metadata that could not be read. */
+export async function listFiles(roots, accept, { sizes = false, metadata = false, report } = {}) {
   const files = [];
   const pending = [...new Set([roots].flat().filter(Boolean))];
   while (pending.length) {
     const directory = pending.pop();
     let entries;
-    try { entries = await readdir(directory, { withFileTypes: true }); } catch { continue; }
+    try { entries = await readdir(directory, { withFileTypes: true }); }
+    catch (error) {
+      if (error.code !== 'ENOENT' && report) report.unreadable++;
+      continue;
+    }
     for (const entry of entries) {
       const path = join(directory, entry.name);
       if (entry.isDirectory()) pending.push(path);
@@ -28,8 +32,27 @@ export async function listFiles(roots, accept, { sizes = false } = {}) {
     }
   }
   files.sort();
-  if (!sizes) return files;
-  return Promise.all(files.map(async path => ({ path, size: await stat(path).then(info => info.size, () => 0) })));
+  if (!sizes && !metadata) return files;
+  const found = [];
+  for (const path of files) {
+    try {
+      const info = await stat(path, { bigint: true });
+      const handle = await open(path, 'r');
+      await handle.close();
+      found.push({
+        path,
+        size: Number(info.size),
+        mtimeNs: String(info.mtimeNs),
+        ctimeNs: String(info.ctimeNs),
+        mode: Number(info.mode),
+        ino: String(info.ino),
+        dev: String(info.dev)
+      });
+    } catch {
+      if (report) report.unreadable++;
+    }
+  }
+  return found;
 }
 
 /**

@@ -23,12 +23,12 @@ export function historyRoots(env = process.env) {
   };
 }
 
-export async function collectHistory({ env = process.env } = {}) {
+export async function collectHistory({ env = process.env, inventories = {} } = {}) {
   const roots = historyRoots(env);
   const results = await Promise.all([
-    collectClaude(roots.claude),
-    collectCodex(roots.codex),
-    collectGemini(roots.gemini)
+    collectClaude(roots.claude, { inventory: inventories.claude?.files, inventoryUnreadable: inventories.claude?.unreadable }),
+    collectCodex(roots.codex, { inventory: inventories.codex?.files, inventoryUnreadable: inventories.codex?.unreadable }),
+    collectGemini(roots.gemini, { inventory: inventories.gemini?.files, inventoryUnreadable: inventories.gemini?.unreadable })
   ]);
   return {
     events: results.flatMap(result => result.events).sort((a, b) => a.timestamp.localeCompare(b.timestamp)),

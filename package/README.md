@@ -43,6 +43,7 @@ npx tokount --handle ada
 | `npx tokount --handle <name>` | Publishes at `mycx.dev/tokount/<name>` | Yes |
 | `npx tokount --dry-run` | Shows your numbers, never asks | No |
 | `npx tokount --json` | Prints the exact summary a publish would send | No |
+| `npx tokount --report` | Prints a private local reader report used by the Mac menu | No |
 | `npx tokount doctor` | Shows what it found for each tool, as counts | No |
 | `npx tokount --help` | Lists all of this | No |
 
@@ -69,6 +70,7 @@ The prices come with the package and are the ones known on the day it was releas
 - **Sent when you publish:** totals, dates, model names and patterns such as streaks and busy hours. `npx tokount --json` shows all of it.
 - **Never sent:** prompts, responses, code, file paths and project names.
 - **Run counts:** a publish and `doctor` also send anonymous counts, such as the version, the operating system, how many records were read and an error code. Turn them off with `TOKOUNT_TELEMETRY=0` or `DO_NOT_TRACK=1`. Nothing else sends anything.
+- **Local report cache:** `--report` keeps private daily totals and pseudonymous, installation-keyed file metadata in the operating system's cache area so an unchanged reader does not reparse its files. It stores no literal source path, filename, model, session identifier, prompt, response or code. It probes readability on every refresh; metadata, identity, permission, root-state or inventory changes cause that reader to be rebuilt completely.
 
 ## If something goes wrong
 
