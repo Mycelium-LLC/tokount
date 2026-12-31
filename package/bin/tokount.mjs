@@ -7,6 +7,7 @@ import { chooseName, choosePublish, cleanHandle, HANDLE, HANDLE_RULE, terminal }
 import { collectHistory } from '../lib/collectors/index.mjs';
 import { zstdSupported } from '../lib/collectors/shared.mjs';
 import { pricesGenerated } from '../lib/prices.mjs';
+import { localReport } from '../lib/report.mjs';
 import { collectSummary } from '../lib/summary.mjs';
 import { sendTelemetry, telemetryEnabled, telemetryPayload } from '../lib/telemetry.mjs';
 import { COMMIT, VERSION } from '../lib/version.mjs';
@@ -32,6 +33,7 @@ const HELP = `
                                     without asking
   npx tokount --dry-run             show your numbers, never ask, publish nothing
   npx tokount --json                print the exact summary that would be sent, publish nothing
+  npx tokount --report              print the local usage and reader report as JSON, send nothing
   npx tokount doctor                what each history reader found (counts only)
   npx tokount --version
 
@@ -76,6 +78,7 @@ function parse(argv) {
         handle: { type: 'string', short: 'h' },
         'dry-run': { type: 'boolean' },
         json: { type: 'boolean' },
+        report: { type: 'boolean' },
         version: { type: 'boolean', short: 'v' },
         help: { type: 'boolean' }
       },
@@ -118,6 +121,7 @@ async function run() {
   if (values.version) { console.log(`tokount ${VERSION} (${COMMIT})`); command = 'version'; return; }
   if (values.help) { console.log(HELP); command = 'help'; return; }
   if (positionals[0] === 'doctor') { command = 'doctor'; return doctor(); }
+  if (values.report && !positionals.length) { command = 'report'; console.log(JSON.stringify(await localReport(), null, 2)); return; }
   if (positionals.length) throw new TokountError('E_USAGE', `unknown command "${positionals[0]}".${HANDLE.test(cleanHandle(positionals[0])) ? ` To publish under that name: npx tokount --handle ${cleanHandle(positionals[0])}` : ''}\n${HELP}`);
 
   const dryRun = Boolean(values['dry-run'] || values.json); // --json prints the summary that would be sent, and sends nothing
