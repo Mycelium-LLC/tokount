@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { collectHistory, historyRoots } from '../lib/collectors/index.mjs';
 import { collectClaude } from '../lib/collectors/claude.mjs';
@@ -41,6 +42,23 @@ test('codex: v1 until the first v2 record, forks counted once, cached input not 
   assert.deepEqual([...new Set(events.map(item => item.model))].sort(), ['gpt-5-codex', 'gpt-5.1-codex']);
   assert.equal(report.files, 3);
   assert.equal(report.unreadable, 0);
+});
+
+test('codex v1 keeps independent sessions with equal totals and deduplicates a fork replay', async () => {
+  const home = await makeHome({ claude: false, codex: false, gemini: false });
+  const root = join(home, '.codex/sessions');
+  await mkdir(root, { recursive: true });
+  const usage = { input_tokens: 10, cached_input_tokens: 2, output_tokens: 3, total_tokens: 13 };
+  const records = (id, forkedFrom) => [
+    { timestamp: '2026-04-01T10:00:00.000Z', type: 'session_meta', payload: { id, ...(forkedFrom ? { forked_from_id: forkedFrom } : {}) } },
+    { timestamp: '2026-04-01T10:01:00.000Z', type: 'event_msg', payload: { type: 'token_count', info: { last_token_usage: usage, total_token_usage: usage } } }
+  ].map(JSON.stringify).join('\n') + '\n';
+  await writeFile(join(root, 'rollout-a.jsonl'), records('session-a'));
+  await writeFile(join(root, 'rollout-b.jsonl'), records('session-b'));
+  await writeFile(join(root, 'rollout-fork.jsonl'), records('session-fork', 'session-a'));
+  const { events } = await collectCodex(rootsOf(home).codex);
+  assert.equal(events.length, 2, 'two independent sessions count; the fork replay does not');
+  assert.equal(sum(events, 'totalTokens'), 26);
 });
 
 test('codex: a .zst file without zstd support is reported, not guessed', async () => {

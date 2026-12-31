@@ -13,7 +13,7 @@ const COUNTERS = ['records', 'skipped', 'duplicates', 'invalidJson', 'unreadable
 
 /** Files are read in any order, so a merge must not depend on it: the copy with the most
  * output wins, and it keeps the earliest timestamp and that copy's session. */
-function keep(best, key, item, report) {
+export function keepClaude(best, key, item, report) {
   const previous = best.get(key);
   if (!previous) { best.set(key, item); return; }
   report.duplicates++;
@@ -39,7 +39,7 @@ export async function scanClaudeFiles(files) {
         cacheWrite1h: usage.cache_creation?.ephemeral_1h_input_tokens
       });
       if (!item.totalTokens) { report.skipped++; continue; }
-      keep(best, key, item, report);
+      keepClaude(best, key, item, report);
     }
   });
   return { entries: [...best], report };
@@ -64,11 +64,12 @@ function inWorker(files) {
   });
 }
 
-export async function collectClaude(roots, { workers } = {}) {
+export async function collectClaude(roots, { workers, inventory, inventoryUnreadable = 0 } = {}) {
   const started = Date.now();
   const report = diagnostic('claude', CLAUDE_SCHEMA);
+  report.unreadable = inventoryUnreadable;
   report.roots = roots.length;
-  const found = await listFiles(roots, name => name.endsWith('.jsonl'), { sizes: true });
+  const found = inventory || await listFiles(roots, name => name.endsWith('.jsonl'), { sizes: true, report });
   const files = found.map(file => file.path);
   report.files = files.length;
   report.found = files.length > 0;
@@ -87,7 +88,7 @@ export async function collectClaude(roots, { workers } = {}) {
   const best = new Map();
   for (const part of parts) {
     for (const counter of COUNTERS) report[counter] += part.report[counter];
-    for (const [key, item] of part.entries) keep(best, key, item, report);
+    for (const [key, item] of part.entries) keepClaude(best, key, item, report);
   }
   const events = [...best.values()];
   report.accepted = events.length;

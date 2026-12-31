@@ -43,6 +43,7 @@ npx tokount --handle ada
 | `npx tokount --handle <name>` | Publishes at `mycx.dev/tokount/<name>` | Yes |
 | `npx tokount --dry-run` | Shows your numbers, never asks | No |
 | `npx tokount --json` | Prints the exact summary a publish would send | No |
+| `npx tokount --report` | Prints a private local reader report used by the Mac menu | No |
 | `npx tokount doctor` | Shows what it found for each tool, as counts | No |
 | `npx tokount --help` | Lists all of this | No |
 
@@ -69,6 +70,8 @@ The prices come with the package and are the ones known on the day it was releas
 - **Sent when you publish:** totals, dates, model names and patterns such as streaks and busy hours. `npx tokount --json` shows all of it.
 - **Never sent:** prompts, responses, code, file paths and project names.
 - **Run counts:** a publish and `doctor` also send anonymous counts, such as the version, the operating system, how many records were read and an error code. Turn them off with `TOKOUNT_TELEMETRY=0` or `DO_NOT_TRACK=1`. Nothing else sends anything.
+- **Local report:** `--report` uses a reproducible Monday week and says which IANA timezone and this-device coverage it measured. `--timezone <IANA>` and `--week <date>` reproduce a period; `--full-scan` verifies without reuse; `--reset-cache` discards incremental state first.
+- **Incremental state:** unchanged files reuse privacy-reduced contributions; changed files are reread completely and all logical records are reconciled again. Missing or partial sources are unknown, never zero. Persistent state contains no literal path, filename, prompt, response, code, project name or raw provider identifier.
 
 ## If something goes wrong
 

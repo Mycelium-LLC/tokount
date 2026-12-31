@@ -7,6 +7,7 @@ npx tokount                       # read and show the numbers, then ask before p
 npx tokount --handle <name>       # read, then publish the story without asking
 npx tokount --dry-run             # read and show the numbers; never ask, publish nothing
 npx tokount --json                # the exact summary that would be sent
+npx tokount --report              # canonical private local week/source report; sends nothing
 npx tokount doctor                # what each history reader found (counts only)
 ```
 
@@ -33,6 +34,7 @@ Cost is at list prices from [`package/lib/prices.json`](package/lib/prices.json)
 ## Layout
 
 - `package/`: the `tokount` npm CLI (`bin/`, `lib/`, `test/`). No runtime dependencies.
+- `mac/`: an unsigned Swift/AppKit menu-bar build for Folio E-133.2.1–E-133.2.3. It reads the private local report and keeps the last good result.
 - `service/`: the Cloud Run service `tokount` (project `mycelium-hq`, us-central1, Firestore `tokount_profiles`): the landing, story pages, share images and `/api/tokount`.
 - `scripts/update-prices.mjs`: regenerates the price table.
 - `deploy/deploy.sh`: deploys the service. The `mycx.dev` route, `robots.txt` and `sitemap.xml` belong to [mycx-hosting](https://github.com/Mycelium-LLC/mycx-hosting).
@@ -42,6 +44,7 @@ Cost is at list prices from [`package/lib/prices.json`](package/lib/prices.json)
 
 ```bash
 npm test            # service tests, CLI tests and an npm pack dry run
+./mac/check.sh       # Swift build and menu states against synthetic histories, with network denied
 ```
 
 ## Releases

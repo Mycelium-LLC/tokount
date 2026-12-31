@@ -109,18 +109,23 @@ test('telemetry payload contains approved runtime metadata and reader counts onl
   assert.ok(!JSON.stringify(payload).includes(home));
 });
 
-test('--dry-run, --json, --version and --help make no network call', async () => {
+test('--dry-run, --json, --report, --version and --help make no network call', async () => {
   const api = await fakeApi();
   const home = await makeHome();
   // Telemetry left on: a dry run must still make no network call at all.
   const { code, stdout } = await cli(['--dry-run'], { TOKOUNT_HISTORY_HOME: home, TOKOUNT_API: api.url });
   const json = await cli(['--json'], { TOKOUNT_HISTORY_HOME: home, TOKOUNT_API: api.url });
+  const report = await cli(['--report', '--timezone', 'UTC', '--week', '2026-06-03'], { TOKOUNT_HISTORY_HOME: home, TOKOUNT_CACHE_FILE: join(home, 'report-cache.json'), TOKOUNT_DEVICE_ID: 'device-fixture', TOKOUNT_API: api.url });
   const version = await cli(['--version'], { TOKOUNT_API: api.url });
   const help = await cli(['--help'], { TOKOUNT_API: api.url });
   api.close();
   assert.equal(code, 0);
   assert.match(stdout, /Dry run: nothing was published/);
   assert.equal(JSON.parse(json.stdout).schemaVersion, 1);
+  assert.equal(JSON.parse(report.stdout).schema, 'tokount.local-report');
+  assert.equal(JSON.parse(report.stdout).schemaVersion, 1);
+  assert.deepEqual(JSON.parse(report.stdout).period, { startDate: '2026-06-01', endDateExclusive: '2026-06-08' });
+  assert.ok(!report.stdout.includes(home));
   assert.equal(JSON.parse(json.stdout).tz, undefined, 'no time zone in the summary');
   assert.equal(version.code, 0);
   assert.equal(help.code, 0);
