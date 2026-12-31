@@ -7,7 +7,7 @@ npx tokount                       # read and show the numbers, then ask before p
 npx tokount --handle <name>       # read, then publish the story without asking
 npx tokount --dry-run             # read and show the numbers; never ask, publish nothing
 npx tokount --json                # the exact summary that would be sent
-npx tokount --report              # private local report for the Mac menu; sends nothing
+npx tokount --report              # canonical private local week/source report; sends nothing
 npx tokount doctor                # what each history reader found (counts only)
 ```
 

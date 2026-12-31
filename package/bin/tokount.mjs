@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -8,6 +8,7 @@ import { collectHistory } from '../lib/collectors/index.mjs';
 import { zstdSupported } from '../lib/collectors/shared.mjs';
 import { pricesGenerated } from '../lib/prices.mjs';
 import { localReport } from '../lib/report.mjs';
+import { reportCacheFile } from '../lib/report-cache.mjs';
 import { collectSummary } from '../lib/summary.mjs';
 import { sendTelemetry, telemetryEnabled, telemetryPayload } from '../lib/telemetry.mjs';
 import { COMMIT, VERSION } from '../lib/version.mjs';
@@ -34,6 +35,10 @@ const HELP = `
   npx tokount --dry-run             show your numbers, never ask, publish nothing
   npx tokount --json                print the exact summary that would be sent, publish nothing
   npx tokount --report              print the local usage and reader report as JSON, send nothing
+      --timezone <IANA>             choose the report timezone explicitly
+      --week <YYYY-MM-DD>           choose any date in the Monday-based report week
+      --full-scan                   ignore reusable incremental state for this report
+      --reset-cache                 remove local incremental state before this report
   npx tokount doctor                what each history reader found (counts only)
   npx tokount --version
 
@@ -79,6 +84,10 @@ function parse(argv) {
         'dry-run': { type: 'boolean' },
         json: { type: 'boolean' },
         report: { type: 'boolean' },
+        timezone: { type: 'string' },
+        week: { type: 'string' },
+        'full-scan': { type: 'boolean' },
+        'reset-cache': { type: 'boolean' },
         version: { type: 'boolean', short: 'v' },
         help: { type: 'boolean' }
       },
@@ -121,7 +130,16 @@ async function run() {
   if (values.version) { console.log(`tokount ${VERSION} (${COMMIT})`); command = 'version'; return; }
   if (values.help) { console.log(HELP); command = 'help'; return; }
   if (positionals[0] === 'doctor') { command = 'doctor'; return doctor(); }
-  if (values.report && !positionals.length) { command = 'report'; console.log(JSON.stringify(await localReport(), null, 2)); return; }
+  if (values.report && !positionals.length) {
+    command = 'report';
+    if (values['reset-cache']) await Promise.all([rm(reportCacheFile(), { force: true }), rm(`${reportCacheFile()}.previous`, { force: true })]);
+    const period = values.week ? { startDate: values.week, endDateExclusive: values.week } : undefined;
+    if (period) {
+      const { mondayWeek } = await import('../lib/calendar.mjs');
+      Object.assign(period, mondayWeek(values.week));
+    }
+    console.log(JSON.stringify(await localReport({ timezone: values.timezone, period, cache: !values['full-scan'] }), null, 2)); return;
+  }
   if (positionals.length) throw new TokountError('E_USAGE', `unknown command "${positionals[0]}".${HANDLE.test(cleanHandle(positionals[0])) ? ` To publish under that name: npx tokount --handle ${cleanHandle(positionals[0])}` : ''}\n${HELP}`);
 
   const dryRun = Boolean(values['dry-run'] || values.json); // --json prints the summary that would be sent, and sends nothing
